@@ -8,7 +8,7 @@
 
 | 项 | central-ai-assets | 本仓 |
 |---|---|---|
-| OpenSpec Store id | `central-assets`（机器默认） | `project-ai-v2-assets` |
+| OpenSpec Store id | `central-assets` | `project-ai-v2-assets`（**本机不设默认 Store**，靠代码仓指针声明） |
 | specs / changes | 多项目共用（central-control-project 等） | **只放 project_ai_v2** |
 | docs / script | `docs/<项目>/<模块>/`（多项目） | 同样分层，但只放 `project_ai_v2` |
 | 技能 `skills/`、`.agents/skills/` | **权威所在**，用户级 junction 指向它 | **不放技能**，避免两份漂移 |
@@ -31,7 +31,7 @@
 # 1. 注册本仓为第二个 Store
 openspec store register <本仓路径> --id project-ai-v2-assets
 
-# 2. 不要动机器默认 Store（仍为 central-assets，其余项目不受影响）
+# 2. 机器上不设默认 Store（如需清除残留：openspec config unset defaultStore）
 #    让 project_ai_v2 代码仓用"指针文件"选中本 Store：
 #    在代码仓放 openspec/config.yaml，内容一行：
 #      store: project-ai-v2-assets

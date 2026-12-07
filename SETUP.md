@@ -14,7 +14,7 @@
 | specs / changes | 多项目共用（central-control-project 等） | **只放 project_ai_v2** |
 | docs / script | `docs/<项目>/<模块>/` | 只有 `docs/project_ai_v2/`、`script/project_ai_v2/sql/` |
 | 技能 `skills/`、`.agents/skills/` | **唯一权威**，用户级 junction 指向它 | **不含技能**，两仓共用主库那份 |
-| 机器默认 Store | ✅ `defaultStore` 指向它 | ❌ 不抢默认，靠代码仓指针文件选中 |
+| 机器默认 Store | ❌ 本机已 `unset defaultStore`，无默认 | ❌ 同样不设默认，归属一律由代码仓指针声明 |
 
 一句话：**规范归本仓，技能归主库**。技能若复制一份进来，两边 `git pull` 必然漂移。
 
@@ -49,7 +49,8 @@ openspec store register <ASSET_V2> --id project-ai-v2-assets
 - 首次注册会问「是否把该目录变成 Store」——交互终端直接回车；脚本/非交互环境加 `--yes`；
 - 会在本仓生成 `.openspec-store/store.yaml`（**入库**，是 Store 身份）；
 - 机器注册表在 `%LOCALAPPDATA%\openspec\stores\registry.yaml`（**不入库**，换机器要重做这一步）；
-- ⚠️ **不要** `openspec config set defaultStore project-ai-v2-assets`：那会把机器默认切走，影响 central-control-project 等其它项目。默认仍保持 `central-assets`。
+- ⚠️ **不要** `openspec config set defaultStore <任一 Store>`：本机已执行 `openspec config unset defaultStore`，**机器上不再有默认 Store**。这样任何代码仓的归属都必须显式声明（指针文件或 `--store`），从根上杜绝"命令悄悄写到别的资产库"这类隐性回落。
+- 代价：没有指针文件的目录会直接报 `root: null`（而不是像以前那样回落到某个默认仓），需先补指针文件。
 
 ### ② 代码仓放指针文件（3 行，唯一允许入库的 openspec 文件）
 
@@ -112,8 +113,8 @@ openspec list --json
 
 | 字段 | 期望值 | 说明 |
 |---|---|---|
-| `root.path` | 本仓路径 | 若指向 central-ai-assets，说明代码仓没指针文件，回落到了机器默认 |
-| `root.source` | `declared` | 证明是**指针文件**选中；`global_default` = 没生效 |
+| `root.path` | 本仓路径 | 为 `null` 说明代码仓没有指针文件，且机器已无默认 Store 可回落 → 补指针 |
+| `root.source` | `declared` | 证明是**指针文件**选中；`global_default` 说明该机器仍残留默认配置 |
 | `store_id` | `project-ai-v2-assets` | — |
 
 ```powershell
@@ -123,7 +124,7 @@ git -C <CODE> status --short   # 只允许出现 openspec/config.yaml，不该�
 
 ---
 
-## 4. 为什么不直接改机器默认 Store
+## 4. 为什么不设机器默认 Store
 
 三种选中方式（主库手册 §8.2）：
 
@@ -131,7 +132,7 @@ git -C <CODE> status --short   # 只允许出现 openspec/config.yaml，不该�
 |---|---|---|
 | **a) 指针文件**（本仓采用） | `<CODE>/openspec/config.yaml` | 长期固定归属，clone 下来即生效 |
 | b) 每次带参数 | `openspec ... --store project-ai-v2-assets` | 临时、偶发；容易漏 |
-| c) 切默认 | `openspec config set defaultStore ...` | 单域专注期；**会影响其它项目** |
+| c) 切默认 | `openspec config set defaultStore ...` | **已弃用**：本机无默认 Store，避免隐性回落写错仓 |
 
 a 的代价是代码仓多 1 个文件，换来的是"任何人在任何目录跑命令都不会写错仓"。
 
@@ -181,8 +182,9 @@ New-Item -ItemType Junction -Path "$WB\refactor-flow" -Target "$ASSET\skills\ref
 
 | 现象 | 原因与处理 |
 |---|---|
-| `source` 是 `global_default` 而非 `declared` | 代码仓缺 `openspec/config.yaml`，或位置不在仓库根 → 补文件，确认在 `<CODE>/openspec/config.yaml` |
-| `root.path` 指向 central-ai-assets | 同上，指针未生效，回落到机器默认 Store |
+| `source` 是 `global_default` 而非 `declared` | 该机器还残留默认 Store 配置 → `openspec config unset defaultStore`；并确认代码仓有 `openspec/config.yaml` |
+| `root.path` 是 `null` | 代码仓没有指针文件，机器也没有默认可回落 → 补 `<CODE>/openspec/config.yaml` |
+| `root.path` 指向另一个资产库 | 指针文件写错了 store id，或该目录残留旧的 `openspec/` → `openspec config get defaultStore` 应为空，并核对指针内容 |
 | 代码仓 `git status` 看不到 `config.yaml` | `.gitignore` 写成了 `openspec/` → 改成 `openspec/*` + `!openspec/config.yaml` |
 | 代码仓冒出 `.agents/`、`.trae/` 等目录 | 有人在代码仓跑了 `openspec init/update` → 删目录，命令只在资产库跑 |
 | `openspec store register` 报已注册 | 注册表是机器级的，换机/重装后重跑 §3① 即可 |
@@ -197,3 +199,4 @@ New-Item -ItemType Junction -Path "$WB\refactor-flow" -Target "$ASSET\skills\ref
 | 日期 | 变更 |
 |---|---|
 | 2026-12-07 | 初版：本仓建立（Store `project-ai-v2-assets`）、指针文件接线、验证清单、排障表 |
+| 2026-12-07 | 剔除机器级默认 Store（`openspec config unset defaultStore`）：归属改为纯指针声明，无指针即报 `root: null`；同步修订 §1/§3/§4/§7 |
