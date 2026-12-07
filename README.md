@@ -1,7 +1,8 @@
 # project_ai_v2_assets（project_ai_v2 专属资产库）
 
+> **本仓如何与代码仓关联 → [SETUP.md](SETUP.md)**（注册 Store、指针文件、验证清单、排障表）。
 > 双仓模式的**第二个 OpenSpec Store**，只服务 `project_ai_v2` 一个代码仓。
-> 总规范与搭建手册仍以 [central-ai-assets/SETUP.md](../central-ai-assets/SETUP.md) 为准；本文件只说明本仓的增量差异。
+> 通用架构原理与技能挂载全量命令以 [central-ai-assets/SETUP.md](../central-ai-assets/SETUP.md) 为准；本文件只说明本仓的增量差异。
 
 ## 与 central-ai-assets 的分工
 
