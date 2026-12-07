@@ -1,0 +1,24 @@
+# Default ignored files
+/shelf/
+/.idea/workspace.xml
+# Editor-based HTTP Client requests
+/httpRequests/
+# Datasource local storage ignored files
+/dataSources/
+/dataSources.local.xml
+
+.idea
+*.iml
+.acl-recovery
+
+# ===== 本地覆盖（过程产物不入库）=====
+CLAUDE.md
+.dsh/
+.agents/
+.workbuddy/
+.codebuddy/
+.trae/
+.claude/
+.cursor/
+.continue/
+.aider*
