@@ -9,16 +9,6 @@
 
 .idea
 *.iml
-.acl-recovery
 
-# ===== 本地覆盖（过程产物不入库）=====
-CLAUDE.md
-.dsh/
-.agents/
-.workbuddy/
-.codebuddy/
-.trae/
-.claude/
-.cursor/
-.continue/
-.aider*
+
+
