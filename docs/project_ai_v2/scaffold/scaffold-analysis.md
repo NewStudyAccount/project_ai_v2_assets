@@ -4,7 +4,7 @@
 
 > 文档用途：本次改造的**分析稿**——需求拆解、现状锚点、方案取舍与风险；文末**决策登记表**经拍板全绿（G2）后产出 `scaffold-design.md`（设计定稿，全程唯一事实源），定稿产出后经 G3 确认才进入实施。
 > 编写日期：2026-12-07
-> 状态：**已定案**（决策登记表 **15/15 全绿**，定案日期 2026-12-07；`scaffold-design.md` 定稿待按 D9–D15 增补回写）
+> 状态：**已定案**（决策登记表 **16/16 全绿**，定案日期 2026-12-07；D16 于同日组件补全时增补；`scaffold-design.md` 定稿已按 D9–D16 全部回写）
 > 一句话：在完全空白的仓库中从零搭建一套脚手架基线，包含"多个前端系统 + 多个后端系统 + 一个统一认证中心"的可运行最小骨架；最大变化是认证与接入方式要一次定型，因为后续所有系统都按它复制扩展。
 
 ---
@@ -144,6 +144,7 @@ project_ai_v2/
 
 > **本表是 S2 决策门的唯一凭据**：状态全部"已定案"才可进入 S3。
 > 提问用 `ask_user_question` 批量进行（每批 ≤4 项，一个会话内问完）；用户答复后**当场**回写本表。
+> **2026-12-08 同步**：补 D16（消息中间件）；回填 D5（取消统一网关）、D12（`lb://` 作废）、D14（`shared-auth` → 各前端自带 `lib/auth`）三处架构再修订结论，与 `scaffold-design.md` 一致。
 
 | # | 问题 | 选项 | 推荐 | 状态 | 定案（日期/依据） |
 |---|---|---|---|---|---|
@@ -151,17 +152,18 @@ project_ai_v2/
 | D2 | 前端技术栈 | a Vue3 + Vite + TS（全系统统一） / b React + Vite + TS（全系统统一） / c 混用 | a | **已定案** | 2026-12-07 / 用户选定 a：Vue3 + Vite + TS 全系统统一 |
 | D3 | 认证中心实现路线 | a 自建 OIDC（Spring Authorization Server 等标准框架） / b 现成 IdP（Keycloak，需装 docker） / c 自研简化 JWT 中心（非标准） | a | **已定案** | 2026-12-07 / 用户自填：使用 Spring 官方 **Spring Authorization Server**（即方案 a 的具体实现）；2026-12-07 补充查证：SAS 已并入 Spring Security 7（原仓库入 spring-attic 归档），版本组合见 D9 |
 | D4 | 仓库组织 | a 单仓 monorepo（pnpm workspace + Maven 多模块） / b 多仓 | a | **已定案** | 2026-12-07 / 用户选定 a：单仓 monorepo |
-| D5 | 接入拓扑（有无网关） | a 无网关，dev 代理直连 + CORS / b Nginx 反代 / c Spring Cloud Gateway / （用户自填）d Nginx 反代 **+** Spring Cloud Gateway 网关 | a | **已定案** | 2026-12-07 / 用户自填 d：**Nginx 反代 + Spring Cloud Gateway 网关**（Nginx 作统一入口，Gateway 作后端路由/统一鉴权点；本机未装 nginx，列为实施前置条件） |
+| D5 | 接入拓扑（有无网关） | a 无网关，dev 代理直连 + CORS / b Nginx 反代 / c Spring Cloud Gateway / （用户自填）d Nginx 反代 **+** Spring Cloud Gateway 网关 | a | **已定案** | 2026-12-07 / 用户自填 d：**Nginx 反代 + Spring Cloud Gateway 网关**（Nginx 作统一入口，Gateway 作后端路由/统一鉴权点；本机未装 nginx，列为实施前置条件）；⚠️ **同日架构再修订：取消 Spring Cloud Gateway**——Nginx 唯一入口直连各系统端口，原 d 口径作废（见 D12 与 design §4.2） |
 | D6 | 数据存储（认证中心用户/客户端表等） | a 本期全内存/嵌入式文件存储（重启即失，零安装） / b MySQL + Redis（需安装） / c PostgreSQL（需安装） | a | **已定案** | 2026-12-07 / 用户选定 b：**MySQL + Redis**（本机两者均未安装，列为实施前置条件；覆盖分析稿风险 R-1 的缓解建议） |
 | D7 | 示例系统规模 | a 1 前端 + 1 后端 + 认证中心（最小） / b 2 前端 + 2 后端 + 认证中心（体现"多个"） | b | **已定案** | 2026-12-07 / 用户选定 b：2 前端 + 2 后端 + 认证中心 |
 | D8 | 本仓是否自收过程/使用文档 | a 代码仓只放接入/使用文档，过程文档全在资产仓（推荐） / b 过程文档也自收本仓 | a | **已定案** | 2026-12-07 / 用户选定 a：代码仓只收 README/启动指南/接入文档，过程文档全在资产仓 |
 | D9 | 后端版本组合 | 甲：Spring Boot **4.2.0** + Spring Security **7.2.0** / 乙：Spring Boot **3.5.x** + Spring Security 6.5.x（随 BOM）+ Spring Authorization Server **1.5.8** | 乙 | **已定案** | 2026-12-07 原定甲，同日**用户改口径：Spring Boot 采用 3.x** → 定案为**乙**；连带生效：SS 7.2.0 退出、SAS 1.5.8 为唯一适配线（L1 自定义 generator 已按 1.5.8 源码验证）；风险：SAS 原仓库已归档、1.5.x 为末代线（仅安全补丁），如实记录 |
 | D10 | refresh token 策略 | **L1 扩展点自建**：自定义 `OAuth2TokenGenerator` 对公开客户端放行 + `reuseRefreshTokens=false` 轮换 + TTL 8h / L0 维持 SAS 默认（公开客户端不发，gh-297） | L1 | **已定案** | 2026-12-07 / 用户选定 **L1**：扩展点自建（generator 放行 + 轮换 + 8h）；依据 RFC 10017 §6.3 浏览器客户端模式与主流 IdP 默认行为；自定义点全库仅此一处、列入红线 grep |
 | D11 | DPoP 绑定 | 本期实现 / **预留演进**（文档写明演进路径） | 预留 | **已定案** | 2026-12-07 / 用户选定**预留演进**：本期靠短寿命 AT + RT 轮换防护，DPoP 作为后续演进项写入接入指南 |
-| D12 | 微服务治理深度（用户 2026-12-07 口径：**整个项目采用微服务架构**） | a 最小：服务独立部署 + 网关静态路由（lb:// 不用） / b 服务注册发现（Nacos） / c b + 配置中心（Nacos 注册+配置一体） / d c + OpenFeign 服务间调用 + 熔断限流 | b | **已定案** | 2026-12-07 / 用户选定 **b：Nacos 注册发现**（单机可无 docker 运行）；连带：网关路由改 `lb://serviceId`、启动顺序 Nacos → 服务 → 网关、组件表新增 Nacos |
+| D12 | 微服务治理深度（用户 2026-12-07 口径：**整个项目采用微服务架构**） | a 最小：服务独立部署 + 网关静态路由（lb:// 不用） / b 服务注册发现（Nacos） / c b + 配置中心（Nacos 注册+配置一体） / d c + OpenFeign 服务间调用 + 熔断限流 | b | **已定案** | 2026-12-07 / 用户选定 **b：Nacos 注册发现**（单机可无 docker 运行）；连带：组件表新增 Nacos、启动顺序 Nacos → 服务；⚠️ **同日网关取消后** `lb://serviceId` 路由与"网关启动"两步作废，Nacos 定位降级为**健康可见 / 未来服务调用备用** |
 | D13 | 数据访问 | a MyBatis-Plus（与资产仓既有项目一致） / b Spring JdbcTemplate（更薄） | a | **已定案** | 2026-12-07 / 用户选定 **a：MyBatis-Plus** |
-| D14 | 前端 OIDC 客户端库 | a `oauth4webapi`（体积小、规范实现） / b `openid-client`（封装多、上手快） | a | **已定案** | 2026-12-07 / 用户选定 **a：oauth4webapi**，封装于 `shared-auth` |
+| D14 | 前端 OIDC 客户端库 | a `oauth4webapi`（体积小、规范实现） / b `openid-client`（封装多、上手快） | a | **已定案** | 2026-12-07 / 用户选定 **a：oauth4webapi**，封装于**各前端自带的 `src/lib/auth`**（原 `shared-auth` 随 `shared/` 取消改为系统自带，实现重复为有意取舍） |
 | D15 | 可观测性（链路追踪/指标） | a 本期不做（预留演进） / b1 Micrometer Tracing+Zipkin / b2 SkyWalking / b3 Jaeger+OTel | a | **已定案** | 2026-12-07 / 用户选定 **a：本期不做，预留演进**；三方案对比分析存于会话记录，将写入定稿"演进路径"节（含 1→2 低风险单向升级结论） |
+| D16 | 消息中间件（微服务异步/事件通道） | a **Kafka 4.x（KRaft 单机，无 ZooKeeper）** / b RabbitMQ 4.x / c RocketMQ 5.3.1 / d 本期不引入 | a | **已定案** | 2026-12-07 / 组件补全时增补：选 **a Kafka 4.x**——事件回放、多下游独立消费、与日志/追踪栈统一优先；b 适合低延迟任务分发与复杂路由、c 胜在事务消息与 SCA 配套，均列为备选对比（design §3.2）；**本期只做基础设施就位，无业务生产/消费** |
 
 ---
 

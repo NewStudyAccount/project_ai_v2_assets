@@ -1,7 +1,7 @@
 # 脚手架改造设计（定稿）：多系统前后端分离 + 统一认证中心（微服务架构）
 
 > 文档用途：本次改造的**设计定稿**——决策已全部拍板（登记表 15/15 全绿；D16 消息中间件为 2026-12-07 组件补全时增补、分析稿 §6 登记表待同步），本文给出可直接实施的完整设计。决策过程与备选对比见 `scaffold-analysis.md`（§6 决策登记表）。
-> 状态：**设计定稿**（决策登记表 15/15 全绿，定案日期 2026-12-07；2026-12-07 按 D9–D15 增补回写；2026-12-07 补齐 §3.2 微服务治理组件行与 Nacos 3.x 端口口径；2026-12-07 补齐 §3.2 令牌/数据/消息队列组件行并增补 D16；2026-12-07 增补 §4.7 后端架构设计；2026-12-07 §4.6 升级为整体工程文件结构设计；2026-12-07 系统自治重构：取消 shared/，各后端系统内置 api/common/framework/gateway/service 模块（按需裁剪），服务名收敛为系统名；2026-12-07 架构再修订：auth-center 降为单模块（统一认证保留）、**取消统一网关**（Nginx 直连，D5/D12 修订）；2026-12-07 模块职责定稿：service=具体业务模块、新增 server=启动模块（部署单元））
+> 状态：**设计定稿**（决策登记表 **16/16 全绿**，定案日期 2026-12-07，D16 同日组件补全时增补；2026-12-07 按 D9–D15 增补回写；2026-12-07 补齐 §3.2 微服务治理组件行与 Nacos 3.x 端口口径；2026-12-07 补齐 §3.2 令牌/数据/消息队列组件行并增补 D16；2026-12-07 增补 §4.7 后端架构设计；2026-12-07 §4.6 升级为整体工程文件结构设计；2026-12-07 系统自治重构：取消 shared/，各后端系统内置 api/common/framework/gateway/service 模块（按需裁剪），服务名收敛为系统名；2026-12-07 架构再修订：auth-center 降为单模块（统一认证保留）、**取消统一网关**（Nginx 直连，D5/D12 修订）；2026-12-07 模块职责定稿：service=具体业务模块、新增 server=启动模块（部署单元）；2026-12-08 一致性收口 A1–A9：issuer 单点口径、SAS 端点路由补全、令牌元数据单一落点（MySQL）、补 Session/JDBC 依赖与密钥表、清除 gateway 残留、api/gateway DTO 职责切分、aud 失败改 403 裁决）
 > 一句话：单仓 monorepo 微服务脚手架——**Spring Boot 3.5.x + Spring Security 6.5.x + SAS 1.5.8** 认证中心（Nacos 注册发现），Nginx 统一入口**直连各系统**（无统一网关，D5 修订），2 个 Vue3 前端 + 2 个 Spring Boot 资源后端按统一规范接入；refresh token 采用 **L1 扩展点自建**（generator 放行 + 轮换 + 8h），DPoP 与链路追踪预留演进。
 
 ---
@@ -34,7 +34,7 @@
 | 认证 | 无 | SAS 独立认证中心，OIDC 标准（授权码 + PKCE）；refresh token **L1 扩展点自建**（D10） |
 | 拓扑 | 无 | 浏览器 → Nginx(:80) **直连** → auth-center(:9000) / console(:8081) / portal(:8082)（无统一网关，D5 修订） |
 | 微服务治理 | 无 | **Nacos 注册发现**（D12）：三 Java 服务注册；无统一网关后路由由 Nginx 承担，注册发现定位降级为健康可见/未来服务调用备用 |
-| 数据/消息 | 无 | MySQL `scaffold_auth`（用户/客户端/授权元数据）+ Redis（会话/令牌元数据/登出广播）；数据访问 MyBatis-Plus（D13）；Kafka 4.x KRaft 单机（D16，基础设施就位、业务暂不消费） |
+| 数据/消息 | 无 | MySQL `scaffold_auth`（**唯一令牌/授权记录落点**：用户/客户端/授权记录/密钥）+ Redis（仅 Session 与登录限流，**不存令牌元数据**，A3 单一口径）；数据访问 MyBatis-Plus（D13）；Kafka 4.x KRaft 单机（D16，基础设施就位、业务暂不消费） |
 | 规范 | 无 | 统一响应体、错误码段、Bearer 鉴权头、端口分配表、接入步骤文档 |
 | 可观测性 | 无 | 本期不做（D15），三方案对比见 §12 演进路径 |
 
@@ -48,7 +48,7 @@
 flowchart LR
     B[浏览器] --> N[Nginx :80 统一入口]
     N -->|静态资源 /console /portal| FW[console-web / portal-web]
-    N -->|/oauth2 /jwks /.well-known /login| A[auth-center :9000<br/>SAS 1.5.8 · 自带登录页]
+    N -->|/.well-known /oauth2 /userinfo /connect /login /logout| A[auth-center :9000<br/>SAS 1.5.8 · 自带登录页]
     N -->|/api/console/**| C[console :8081]
     N -->|/api/portal/**| P[portal :8082]
     A -. 注册/心跳 .-> NC[(Nacos :8848)]
@@ -65,7 +65,8 @@ flowchart LR
 - **启动顺序（P0 脚本固化）**：MySQL → Redis → **Nacos** → **Kafka** → auth-center → console / portal → 前端（dev 直启或 Nginx 托管）→ Nginx。
 - **Nacos 本地要点**：单机模式、无 docker 可跑（官方 zip 发行版，3.x 需 JDK 17+）；Server API `8848`，**客户端 gRPC 端口 = 8848+1000/1001（9848/9849）必须同时开放**；3.x 控制台为独立端口、默认 `8080`（统一网关取消后无端口冲突，保持默认）——Windows 防火墙放行 8848/9848/9849 是 P0 检查项（版本口径见 §3.2）。
 - **Kafka 本地要点**：KRaft 单机（无 ZooKeeper，`kafka-storage.sh format` 后直启）、Broker 端口 `9092`；本期基础设施就位、无业务生产/消费（D16，组件口径见 §3.2）。
-- **令牌流**：前端经授权码 + PKCE 在认证中心登录 → 取 JWT（含 audience）→ `Authorization: Bearer` → Nginx 透传 → 资源后端**缺令牌前置过滤 + 本地 JWKS 验签**。
+- **令牌流**：前端经授权码 + PKCE 在认证中心登录 → 取 JWT（含 audience）→ `Authorization: Bearer` → Nginx 透传 → 资源后端**缺令牌前置过滤 + 本地 JWKS 验签**（验签/过期失败 → 401；aud 不含本系统 → **403**，裁决分工见 §4.7 ④）。
+- **issuer 口径（唯一事实源，A1）**：`SCAFFOLD_ISSUER` 环境变量单点定义，**三处必须同值**——认证中心 `AuthorizationServerSettings.issuer(...)`、各资源后端 `spring.security.oauth2.resourceserver.jwt.issuer-uri`、前端 `VITE_ISSUER`。本地默认 `http://localhost:9000`（认证中心自身，资源端启动期即可发现，**不依赖 Nginx 启动顺序**）；生产设为对外域名（经 Nginx）。详见 §4.2。
 
 ### 3.2 组件版本表（D9/D12 定案；patch 版本实施时锁定）
 
@@ -79,6 +80,8 @@ flowchart LR
 | | Spring Cloud | **2025.0.x** train（已核 2025.0.2/2026-05；SCA 依赖底座） | `spring-cloud-dependencies` BOM；⚠️ Spring Cloud Gateway 已随"无统一网关"定案**取消**（D5 修订，见 §4.2）；实施时核对官方 compatibility 矩阵 |
 | | 数据访问 | **MyBatis-Plus 3.5.x**（D13） | 实施时锁定 |
 | | 驱动 / 连接池 / Redis 客户端 | mysql-connector-j 9.x / HikariCP（Boot 默认）/ Lettuce | 随 Boot BOM |
+| | **Session 存储** | `spring-session-data-redis` 3.x | 随 Boot BOM；认证中心 Session 落 Redis（`spring.session.store-type=redis`），多实例与重启不掉登录的前提（§4.1） |
+| | **JDBC（SAS 官方仓储底座）** | `spring-boot-starter-jdbc`（JdbcTemplate + DataSource） | 随 Boot BOM；`JdbcRegisteredClientRepository`/`JdbcOAuth2AuthorizationService` 官方实现依赖它；业务表仍走 MyBatis-Plus（D13），两者并存**不冲突** |
 | | 通用（JSON / 参数校验） | Jackson / `spring-boot-starter-validation` | 随 Boot BOM |
 | | 测试 | JUnit 5 / spring-security-test / Mockito | 随 Boot BOM；§11-1 RT 轮换单测依赖 |
 | 令牌与安全 | **令牌格式 / 签名** | **JWT，RS256（RSA ≥2048）+ JWKS** | SAS `JwtGenerator` 签发 → Nginx 透传 → 资源端缺令牌过滤 + 本地验签 + aud（红线 4）；密钥对首启生成入库（§4.1）；形态口径见下注 |
@@ -96,7 +99,7 @@ flowchart LR
 | | axios / OIDC 库 | 1.x / **`oauth4webapi`**（D14，封装于各前端 `lib/auth`） | 实施时锁定 |
 | | Lint | ESLint 9.x（flat config）+ Prettier | 根目录统一配置 |
 | 数据/中间件 | MySQL | Server **8.x**；库 `scaffold_auth` UTF8MB4（§6） | D6 本机安装时定 |
-| | Redis | Server **7.x+**；会话 / 登录限流 / 登出广播（§4.1/§7），key 前缀 `scaffold:` | D6 本机安装时定 |
+| | Redis | Server **7.x+**；仅承担 **Session / 登录限流**（§4.1/§7），令牌与授权记录一律落 MySQL（§6，A3）；key 前缀 `scaffold:` | D6 本机安装时定 |
 | 入口 | Nginx | stable 线 | 本机安装时定（D5） |
 
 **依赖管理（BOM import 顺序，微服务版本对齐的根）**：Maven 父 pom 取 `spring-boot-starter-parent:3.5.x`，`dependencyManagement` 依次 import `spring-cloud-dependencies:2025.0.x` → `spring-cloud-alibaba-dependencies:2025.0.0.0`；SAS 1.5.8 不受 BOM 管理，显式定版。**Boot / Spring Cloud / SCA 三线必须同线对齐**（3.5.x ↔ 2025.0.x ↔ 2025.0.0.0）；Boot 4 线组件（SC 2025.1.x、SCA 2025.1.x、spring-kafka 4.x）本期一律**不得**引入。
@@ -134,9 +137,11 @@ flowchart LR
 
 ### 4.1 认证中心 `auth-center`（Spring Boot 3.5.x + SAS 1.5.8）
 
-**技术组成**：`spring-boot-starter-oauth2-authorization-server`（SAS 1.5.8，BOM 未管理时显式定版）+ `spring-boot-starter-data-redis` + MyBatis-Plus（D13）+ Nacos discovery client。端口 `9000`，注册至 Nacos（服务名 `auth-center`）。
+**技术组成**：`spring-boot-starter-oauth2-authorization-server`（SAS 1.5.8，BOM 未管理时显式定版）+ `spring-boot-starter-jdbc`（SAS 官方 JDBC 仓储底座）+ `spring-boot-starter-data-redis` + `spring-session-data-redis`（Session 落 Redis）+ MyBatis-Plus（D13，业务表）+ Nacos discovery client。端口 `9000`，注册至 Nacos（服务名 `auth-center`）；issuer 由 `SCAFFOLD_ISSUER` 注入（§4.2）。
 
-**协议端点**：`/.well-known/openid-configuration`、`/oauth2/authorize`、`/oauth2/token`、`/oauth2/jwks`、OIDC userinfo、RP-initiated logout；登录页自托管（表单 POST `/login`）。
+**协议端点（SAS 默认，A2）**：`/.well-known/openid-configuration`、`/oauth2/authorize`、`/oauth2/token`、`/oauth2/jwks`、`/oauth2/revoke`、`/oauth2/introspect`、`/userinfo`（OIDC）、`/connect/logout`（RP-initiated logout）；登录页自托管（表单 POST `/login`）。
+
+> ⚠️ 上述路径为 SAS 默认值，**实施时以 `/.well-known/openid-configuration` 实际输出为准**（Nginx 路由表、接入文档、冒烟脚本三处同源）；**不得**手写 `/jwks` 之类的非默认路径。
 
 **SAS 提供（零自研）与自建边界**：
 
@@ -157,9 +162,9 @@ flowchart LR
 
 | 层 | 机制 | 落点 |
 |---|---|---|
-| ① 注册时（静态关联） | 新系统在 `oauth2_registered_client` 加一条记录（client_id/redirect_uri 白名单/aud/grant types） | 种子 `sql/seed.sql`；**零改认证中心代码**（红线 2） |
-| ② 登录时（动态授权） | 授权码 + PKCE：前端 `lib/auth` 走 discovery → 登录页（SSO 由认证中心 Session 决定是否免登）→ 换码取 token | 前端只认 issuer 地址，不硬编码端点 |
-| ③ 调 API 时（验签关联） | 资源后端 `issuer-uri` 自动发现 JWKS → 本地验签 + aud 校验 | 后端零手工密钥分发 |
+| ① 注册时（静态关联） | 新系统在 `oauth2_registered_client` 加一条记录（client_id/redirect_uri 白名单/aud/grant types）；**dev（`:5173`/`:5174`）与生产（`/console`、`/portal`）两套 redirect_uri 同时登记**，精确匹配、无通配 | 种子 `sql/seed.sql`；**零改认证中心代码**（红线 2） |
+| ② 登录时（动态授权） | 授权码 + PKCE：前端 `lib/auth` 走 discovery → 登录页（SSO 由认证中心 Session 决定是否免登）→ 换码取 token | 前端只认 `VITE_ISSUER`，不硬编码端点 |
+| ③ 调 API 时（验签关联） | 资源后端 `issuer-uri` 自动发现 JWKS → 本地验签（iss/exp/签名，失败 **401**）+ aud 裁决（不含本系统 aud，**403**） | 后端零手工密钥分发 |
 
 **三通道凭证表**：通道① 浏览器↔认证中心 = Session Cookie（SSO 根基）；通道② 浏览器↔业务后端 = `Authorization: Bearer`（无状态，D 定案否决 Cookie/BFF）；通道③ 机密客户端↔认证中心 = client_secret（本项目仅服务端对端场景预留，SPA 不持有密钥）。
 
@@ -169,19 +174,32 @@ flowchart LR
 
 > 2026-12-07 修订（D5）：按"每个系统独立运行"口径**取消 Spring Cloud Gateway**——统一网关只是看似全局的一层运行时依赖；路由与接入收口由 Nginx + 各系统自身完成。**除认证中心（自带登录页），其余系统均为前后端分离。**
 
-- Nginx（`:80`）为**唯一入口**：托管两前端构建产物（`/console/`、`/portal/`，SPA fallback），按路径前缀**直连**各系统端口；**不做**业务逻辑、**不做**令牌裁决。
+- Nginx（`:80`）为**唯一入口**（生产形态；本地 dev 的 OIDC 直连 `:9000`，见下 issuer 口径）：托管两前端构建产物（`/console/`、`/portal/`，SPA fallback），按路径前缀**直连**各系统端口；**不做**业务逻辑、**不做**令牌裁决。
 - **路由表（`nginx.conf`）**：
 
 | 路径前缀 | 目标 |
 |---|---|
 | `/console/**`、`/portal/**` | 前端构建产物（SPA fallback） |
-| `/.well-known/**`、`/oauth2/**`、`/jwks`、`/login`、`/logout` | `auth-center :9000`（SAS 端点 + 自托管登录页） |
+| `/.well-known/**` | `auth-center :9000`（discovery / jwks 元数据） |
+| `/oauth2/**` | `auth-center :9000`（authorize / token / jwks / revoke / introspect） |
+| `/userinfo`、`/connect/**` | `auth-center :9000`（OIDC userinfo / RP-initiated logout） |
+| `/login`、`/logout` | `auth-center :9000`（自托管登录页 / 本地登出） |
 | `/api/console/**` | `console :8081` |
 | `/api/portal/**` | `portal :8082` |
 
-- **缺令牌前置过滤下沉各系统**：各系统接入层（`xxx-gateway` filter / framework Security）自查"有无令牌"（缺 → 统一 401 响应体）并**本地 JWKS 验签 + aud 校验**（红线 4 裁决不变）。
-- **多实例扩展**：Nginx upstream 组（同系统多端口）做负载均衡；服务间调用出现时再用 Nacos/Feign（§12）。
-- dev 阶段：前端 Vite proxy 直连各系统端口（或经 Nginx）。
+> **路由键与 SAS 端点同源（A2）**：以上前缀以 `/.well-known/openid-configuration` 实际输出为准。`/userinfo` 与 `/connect/**` **必须**单独登记——否则会落进 `/console/**` 的 SPA fallback，返回 HTML 而非 JSON（表现为取用户信息静默失败、登出 404）。**不得**登记 `/jwks` 这类非默认路径。
+
+**issuer 口径（A1，唯一事实源）**：
+
+- **三处同值**：认证中心 `AuthorizationServerSettings.issuer(${SCAFFOLD_ISSUER})`、资源后端 `spring.security.oauth2.resourceserver.jwt.issuer-uri: ${SCAFFOLD_ISSUER}`、前端 `VITE_ISSUER`。任一处漂移 → `iss` 不匹配，**全站令牌校验失败**。
+- **本地默认 `http://localhost:9000`**（认证中心自身）：资源端启动期可直接 discovery，**不产生"Nginx 必须先于业务后端启动"的倒序依赖**，与 §3.1 启动序一致。
+- **生产设为对外地址**（如 `https://<host>`，经 Nginx）：Nginx 只需把上表前缀转到 `:9000`；浏览器与资源端都按 discovery 返回的绝对端点访问，无需另配。
+- **已否决备选**：issuer 固定为 `http://localhost`（全程经 Nginx）——形态更贴近生产，但资源端启动期 discovery 强依赖 Nginx，启动序必须倒置（Nginx 提到后端之前）。若后续改选，须同步改启动脚本、§3.1 启动序与 §8。
+- **dev 跨源后果**：SPA（`:5173`/`:5174`）调 `:9000` 的 token / userinfo 属跨源 → auth-center **必须**配 CORS 白名单（仅这两个来源，禁 `*`）；生产同源部署无此问题。
+
+- **缺令牌前置过滤下沉各系统**：各系统接入层（`xxx-gateway` filter / framework Security）自查"有无令牌"（缺 → 统一 401 响应体），并**本地 JWKS 验签（iss/exp/签名）+ aud 裁决**（红线 4 裁决不变）。**401/403 分工固定（A9）**：签名/过期/格式失败 → **401**（`authenticationEntryPoint`）；签名通过但 **aud 不含本系统 → 403**（`accessDeniedHandler`，码段 `3xxxxx`）——否则前端会把"令牌不是发给本系统的"误判为"该刷新"，陷入刷新循环。
+- **多实例扩展**：Nginx upstream 组（同系统多端口）做负载均衡；Session 已落 Redis（§3.2）、授权记录落 MySQL，多实例无需粘性会话。
+- dev 阶段：`/api/**` 走 Vite proxy（同源化，业务接口零 CORS）；OIDC 走 `VITE_ISSUER` 绝对地址 + auth-center 的 dev CORS 白名单（见上）。
 - **实施前置**：本机安装 Nginx。
 
 ### 4.3 业务系统（2 前端 + 2 后端，微服务形态）
@@ -204,8 +222,8 @@ flowchart LR
 |---|---|---|
 | `xxx-common` | `Result<T>`、异常、错误码常量、工具（**契约实现落点**） | 必建（红线 3） |
 | `xxx-framework` | 技术横切配置：Security 资源服务聚合（issuer-uri + aud）、MyBatis-Plus、Redis、Nacos | 接入 ≥1 个中间件即建 |
-| `xxx-gateway` | 接入层：Controller、缺令牌前置过滤（`filter/`）、出入参 dto（HTTP 相关，**不写业务**）（统一网关已取消，此即系统唯一接入层 §4.2） | 必建（服务入口） |
-| `xxx-api` | 对外契约：出入参 DTO + 接口定义（前端 `types/` 对齐、未来跨系统调用对齐） | 有外部消费方即建 |
+| `xxx-gateway` | 接入层：Controller、缺令牌前置过滤（`filter/`）、**仅 HTTP 适配对象**（分页包装、请求上下文；**契约 DTO 一律放 `xxx-api`，不在本模块重复定义**），**不写业务**（统一网关已取消，此即系统唯一接入层 §4.2） | 必建（服务入口） |
+| `xxx-api` | **契约 DTO 的唯一归属地**：出入参 DTO + 接口定义（前端 `types/` 对齐、跨系统调用对齐）；纯 POJO/接口，零依赖 | **必建**（gateway 的 Controller 依赖其 DTO，A8 切分） |
 | `xxx-service` | **具体业务模块**：业务逻辑、service/mapper/entity（`mq/` 预留位同此层，D16） | 有业务即建 |
 | `xxx-server` | **启动模块**：`XxxApplication`、`application.yml`、打包装配（**唯一可部署 jar**）；只装配，不写业务/接口 | 必建（系统启动入口） |
 
@@ -218,7 +236,7 @@ flowchart LR
 
 **前端同口径**：`shared-api`/`shared-auth` 取消，各前端自带 `src/lib/{api,auth}`（同 `oauth4webapi` 流程、同 Result 契约）；**允许实现重复，禁止跨系统共享前端代码**；token 只存内存（红线 5）不变。登录封装出现 N 份拷贝是系统自治的**有意取舍**；第三系统出现且实现趋同时再评估抽 npm 私有包（§12 演进）。
 
-**契约一致性硬约束**：各系统独立实现响应体/错误码/401 形状，但必须与 §4.5 **逐字段一致**——实施时以契约测试/冒烟比对兜底（§11-2）。
+**契约一致性硬约束**：各系统独立实现响应体/错误码/**401 与 403 形状**，但必须与 §4.5 **逐字段一致**——实施时以契约测试/冒烟比对兜底（§11-2）。
 
 ### 4.5 统一规范（红线 3 落地）
 
@@ -252,7 +270,7 @@ project_ai_v2/
 │       │   │   └── key/         # RSA 密钥对首启生成入库（⚠️源码无私钥串）
 │       │   ├── web/             # LoginController（表单 POST /login）
 │       │   ├── service/ + impl/
-│       │   ├── mapper/ + entity/ # user、oauth2_registered_client、oauth2_authorization（§6）
+│       │   ├── mapper/ + entity/ # user、auth_jwk_key（MyBatis-Plus）；SAS 三表走官方 Jdbc 仓储（§6）
 │       │   └── dto/
 │       ├── main/resources/
 │       │   ├── application.yml  # 端口 9000、spring.application.name=auth-center
@@ -265,7 +283,7 @@ project_ai_v2/
 │   │   ├── console-api/         # 契约：出入参 DTO + 接口定义（前端 types/ 对齐）
 │   │   ├── console-common/      # Result/异常/错误码/常量（契约实现）
 │   │   ├── console-framework/   # Security 资源服务（issuer-uri+aud）/MyBatis-Plus/Redis 配置
-│   │   ├── console-gateway/     # 接入层：HelloController + filter/（缺令牌前置过滤）+ dto/（⚠️不写业务）
+│   │   ├── console-gateway/     # 接入层：HelloController + filter/（缺令牌前置过滤）+ dto/（仅 HTTP 适配；契约 DTO 在 console-api；⚠️不写业务）
 │   │   ├── console-service/     # 具体业务模块：impl/（hello 业务）+ mapper/entity（⚠️过滤下推 SQL）+ mq/（D16 预留位）
 │   │   └── console-server/      # 启动模块：ConsoleApplication + application.yml + 打包装配（唯一可部署 jar，只装配不写业务）
 │   └── portal/                  # portal 系统（同构，Nacos 服务名 portal :8082）
@@ -273,7 +291,7 @@ project_ai_v2/
 ├── frontend/                    # pnpm workspace：每系统一个包，结构镜像
 │   ├── console-web/             # :5173，@scaffold/console-web
 │   │   ├── package.json         # 外购依赖：vue、axios、oauth4webapi（零内部包依赖，系统自治）
-│   │   ├── vite.config.ts       # dev proxy → gateway :8080
+│   │   ├── vite.config.ts       # dev proxy：/api → :8081（同源化，业务接口零 CORS）；OIDC 走 VITE_ISSUER 绝对地址
 │   │   ├── tsconfig.json / index.html
 │   │   ├── .env.development / .env.production  # VITE_ISSUER、VITE_API_BASE（前端只认 issuer 地址）
 │   │   └── src/
@@ -291,7 +309,7 @@ project_ai_v2/
 │   └── nginx.conf               # :80 唯一入口：SPA fallback（/console、/portal）+ 按路径直连各系统（路由表 §4.2）
 │
 ├── sql/
-│   ├── schema.sql               # scaffold_auth 三张表（§6，UTF8MB4）
+│   ├── schema.sql               # scaffold_auth 四张表（§6，UTF8MB4；SAS 三表直接引用官方 DDL 原文）
 │   └── seed.sql                 # 用户/客户端种子（幂等可重放；⚠️红线 2 的数据面——新系统只在此加一行）
 │
 ├── scripts/
@@ -356,13 +374,14 @@ flowchart BT
     SRVX --> GWX
     SRVX --> SVC
     GWX --> SVC
+    GWX --> API
     GWX --> CMX
     SVC --> FWX
     SVC --> API
     FWX --> CMX
 ```
 
-- 系统内部依赖单向：`xxx-server → xxx-gateway → xxx-service → xxx-framework → xxx-common`；`xxx-server` **只做装配**（唯一可部署 jar）；`xxx-api` 为纯契约（POJO/接口，零依赖）。
+- 系统内部依赖**单向、无环**（A8 补全 `gateway → api` 边）：`xxx-server → {xxx-gateway, xxx-service}`；`xxx-gateway → {xxx-service, xxx-api, xxx-common}`；`xxx-service → {xxx-framework, xxx-api}`；`xxx-framework → xxx-common`。`xxx-server` **只做装配**（唯一可部署 jar）；`xxx-api` 为纯契约（POJO/接口，**零依赖**），其 DTO 是 gateway 出参/入参的唯一来源。
 - 系统之间**零代码依赖**：只经 HTTP 契约（§4.5 响应体/错误码 + OIDC 流程）——取消 shared/ 后的一致性机制就是"**契约共享、实现重复**"。
 - **无统一网关**（2026-12-07 取消，§4.2）：缺令牌前置过滤下沉各系统 `xxx-gateway.filter/`；Nginx 直连各系统端口；各系统**不依赖**任何其他系统（红线 1/2 的结构保证，auth-center 同理）。
 
@@ -389,7 +408,7 @@ flowchart LR
 com.scaffold.<sys>.api/         # 契约：dto/、contract/（纯 POJO/接口，零依赖）
 com.scaffold.<sys>.common/      # result/、exception/、constants/、util/（契约实现）
 com.scaffold.<sys>.framework/   # security/（资源服务聚合）、mybatis/、redis/、config/
-com.scaffold.<sys>.gateway/     # 接入层：controller/、dto/、filter/（缺令牌前置过滤）、config/
+com.scaffold.<sys>.gateway/     # 接入层：controller/、dto/（仅 HTTP 适配；契约 DTO 在 api）、filter/（缺令牌前置过滤）、config/
 com.scaffold.<sys>.service/     # 具体业务：impl/、mapper/、entity/、mq/（D16 预留位）
 com.scaffold.<sys>.server/      # 启动模块：XxxApplication + 装配（yml 在 resources/；只装配不写业务）
 ```
@@ -411,7 +430,8 @@ sequenceDiagram
     A-->>FW: AT（JWT 30min）+ RT（8h，轮换）
     FW->>API: GET /api/console/**（Bearer，经 Nginx 直连）
     API->>API: 前置过滤：有无令牌（无 → 统一 401）
-    API->>API: JWKS 本地验签 + aud 校验
+    API->>API: JWKS 本地验签：iss/exp/签名（失败 → 401）
+    API->>API: aud 是否含本系统（否 → 403，accessDeniedHandler）
     API-->>FW: Result&lt;T&gt;
     Note over FW,A: 刷新：POST /oauth2/token（refresh_token）→ 新 AT + 新 RT；旧 RT 重放 → invalid_grant
 ```
@@ -419,7 +439,7 @@ sequenceDiagram
 | 流程 | 关键裁决点 | 落点 |
 |---|---|---|
 | 登录发令牌 | PKCE S256 校验 → 自定义 generator 放行公开客户端 RT（全库唯一，红线 7） | auth-center：web/ → auth/generator/ |
-| API 调用 | 各系统自查"有无令牌"（缺 → 统一 401）；**签名与 aud 裁决在资源后端本地**（红线 4） | 各系统 xxx-gateway.filter/ + xxx-framework Security 聚合 |
+| API 调用 | 各系统自查"有无令牌"（缺 → 统一 401）；**签名裁决在资源后端本地**（失败 401）；**aud 裁决在认证成功之后**（不匹配 → `AccessDeniedException` → 403，**不得**在验签链里判 aud，否则会退化成 401 触发前端刷新循环）（红线 4、A9） | 各系统 xxx-gateway.filter/ + xxx-framework Security 聚合 |
 | 令牌刷新 | 轮换必开；旧 RT 重放 → `invalid_grant`（§11-1） | auth-center token 端点 |
 | 异常收敛 | 业务/校验异常 → 全局异常处理器 → `{code, message}`（码段 §4.5）；鉴权失败 → 统一 401/403；未知异常 → `9xxxxx` 且**不泄堆栈**（红线 3） | 各系统 xxx-common（形状逐字段一致） |
 
@@ -429,7 +449,7 @@ sequenceDiagram
 |---|---|
 | 依赖/版本 | 父 pom + BOM 三级 import（§3.2 依赖管理），版本零散声明**不允许** |
 | 服务配置 | `spring.application.name` = Nacos 服务名 = 系统名（三处**必须**一致）；端口按 §4.5 分配表，Nginx 路由表按此登记 |
-| 资源服务配置 | `issuer-uri` + `aud` 两行接入（xxx-framework 聚合默认值），零手工密钥 |
+| 资源服务配置 | `issuer-uri` + `aud` 两行接入（xxx-framework 聚合默认值），零手工密钥；`issuer-uri` 取值来自 `SCAFFOLD_ISSUER`，与认证中心、前端**三处同值**（§4.2） |
 | profile | 默认 `dev`（本机 MySQL/Redis/Nacos/Kafka）；`prod` 只留空壳占位 |
 | 敏感项 | 演示口令仅 `sql/seed.sql` + README 标注；源码零硬编码（§7 grep 验查） |
 
@@ -450,7 +470,7 @@ sequenceDiagram
 | 3 | `POST /login`（自托管登录表单） | 公开（CSRF 保护） | 新增 |
 | 4 | `GET /api/console/**` | Bearer JWT（aud 含 console） | 新增 |
 | 5 | `GET /api/portal/**` | Bearer JWT（aud 含 portal） | 新增 |
-| 6 | 统一 401/403 响应体 | — | 新增（各系统前置过滤与资源层共用） |
+| 6 | 统一 401/403 响应体 | — | 新增（缺令牌/验签失败 **401**；aud 不匹配 **403**，A9；各系统前置过滤与资源层共用） |
 
 **错误码**：见 §4.5 码段表；新增段登记在根 `README.md`。
 
@@ -458,17 +478,25 @@ sequenceDiagram
 
 ## 6. 数据模型
 
-MySQL 库 `scaffold_auth`（UTF8MB4）；Redis 默认库 0，key 前缀 `scaffold:`；**Nacos 注册数据存于 Nacos 自身（内存/内置 Derby），不落本项目库**。
+MySQL 库 `scaffold_auth`（UTF8MB4）——**令牌/授权记录的唯一落点**（A3 单一口径）；Redis 默认库 0 只存 **Session 与登录限流**（key 前缀 `scaffold:`），**不存令牌元数据**；**Nacos 注册数据存于 Nacos 自身（内存/内置 Derby），不落本项目库**。
 
 | 表 | 用途 | 关键列/索引 |
 |---|---|---|
 | `user` | 登录用户（仅 auth-center 读写密码） | `id` PK、`username` 唯一索引、`password`(BCrypt)、`enabled`、`created_at` |
-| `oauth2_registered_client` | 接入系统注册（SAS 标准结构） | `id` PK、`client_id` 唯一索引、`redirect_uris`、`client_name` |
+| `oauth2_registered_client` | 接入系统注册（SAS 标准结构） | `id` PK、`client_id` 唯一索引、`redirect_uris`（dev/prod 两套）、`client_name` |
 | `oauth2_authorization` | 授权/令牌元数据（SAS 标准结构；RT 轮换在此更新） | `state`/`code` 索引、`access_token_expires_at` |
+| `auth_jwk_key` | **RSA 密钥对**（§4.1/§4.6 的"首启生成入库"落点，A5 补） | `kid` PK/唯一索引、`public_key`(PEM)、`private_key`(PEM，⚠️仅库内)、`active`、`created_at`、`retired_at` |
+
+**存储实现分工（A4/A5）**：
+
+- **SAS 三张标准表**：DDL **直接引用官方原文**（`oauth2-authorization-schema.sql`、`oauth2-registered-client-schema.sql`），**不得手写或改列**；访问用官方 `JdbcRegisteredClientRepository` / `JdbcOAuth2AuthorizationService`（JdbcTemplate），**不写 Mapper**。
+- **`user` / `auth_jwk_key`**：MyBatis-Plus（D13）实体 + Mapper；两套访问方式共存于同一 DataSource，**不冲突**。
+- **授权同意页**：本期 `requireAuthorizationConsent(false)`（第一方 SPA 无第三方授权场景）→ **不建** `oauth2_authorization_consent`；若日后开启同意页，再按 SAS 官方 consent schema 补表。
+- **密钥生命周期**：首启生成 RSA≥2048 入库，`kid` 稳定并随 JWKS 暴露；轮换时旧密钥 `active=0` + `retired_at`，**不删**（保留验签窗口）；源码永不出现私钥串（§7 grep 项）。
 
 - **规模预期**：脚手架量级（用户 <100、客户端 <10），无分表分库。
 - **生命周期**：演示数据随 `sql/seed.sql` 可重建；**重启不清库**（D6 定案持久化）。
-- 数据访问统一 **MyBatis-Plus**（D13）；业务系统本期不建表（新增业务表在各 `backend/*/sql/` 自收并登记）。
+- 数据访问：SAS 标准表走官方 Jdbc 仓储；`user`/密钥表/未来业务表走 **MyBatis-Plus**（D13）；业务系统本期不建表（新增业务表在各 `backend/*/sql/` 自收并登记）。
 
 ---
 
@@ -495,7 +523,7 @@ MySQL 库 `scaffold_auth`（UTF8MB4）；Redis 默认库 0，key 前缀 `scaffol
 |---|---|---|
 | 存量数据 | 无（空仓空库） | `sql/schema.sql` + `seed.sql` 一次初始化 |
 | 旧版本调用方 | 无 | — |
-| 发布顺序 | — | MySQL/Redis/**Nacos** → auth-center → 业务后端 → gateway → 前端 → Nginx（P0 脚本固化） |
+| 发布顺序 | — | `MySQL/Redis → Nacos → Kafka → auth-center → console/portal（server 部署单元）→ 前端 → Nginx`（P0 脚本固化；**无 gateway 环节**；issuer 默认指向 `:9000`，故 Nginx 可最后启动） |
 | 回滚 | — | git revert 单提交粒度；SQL 幂等可重放 |
 
 ---
@@ -508,11 +536,11 @@ MySQL 库 `scaffold_auth`（UTF8MB4）；Redis 默认库 0，key 前缀 `scaffol
 | P1 | 后端骨架：Maven 父 pom + 各系统聚合 pom + 最小模块集（`xxx-common`/`xxx-framework`/`xxx-gateway`）与统一契约（响应体/异常/错误码，§4.5） | 无 | ✅ 与 P0/P2 |
 | P2 | 前端骨架：pnpm workspace 根 + 各前端 `lib/{api,auth}`（oauth4webapi 封装）+ Lint 统一配置 | 无 | ✅ 与 P0/P1 |
 | P3 | `auth-center`：SAS 全端点 + MySQL 客户端/用户 + Redis 会话 + 登录页 + **L1 自定义 generator（放行+轮换）+ Nacos 注册** | P0、P1 | |
-| P4 | 各系统接入层：缺令牌前置过滤 + 统一 401（原网关职责下沉，§4.2）；Nginx 路由表初稿 | P1、P0 | |
+| P4 | 各系统接入层：缺令牌前置过滤 + 统一 **401/403**（缺令牌、验签失败 → 401；aud 不匹配 → 403，A9；原网关职责下沉 §4.2）；Nginx 路由表初稿（**按 discovery 实际端点**，含 `/userinfo`、`/connect/**`，A2） | P1、P0 | |
 | P5 | `console`、`portal` 系统：六件套（api/common/framework/gateway/service/server）+ aud 校验 + 演示 API + Nacos 注册 | P1、P3（验签联调） | ✅ 两系统互斥并行 |
 | P6 | `console-web`、`portal-web`：页面 + 自带 `lib/auth` 登录 + 调演示 API | P2、P3、P4、P5 | ✅ 两系统互斥并行 |
 | P7 | `nginx/` 配置 + `scripts/start-all.ps1`（含 Nacos/**Kafka** 启动序）、`smoke-test.ps1` 全链路冒烟 | P0–P6 | |
-| P8 | 红线 grep 验查（含红线 7 自定义点唯一性）+ 统一编译（`mvn -q package`、`pnpm -r build`）+ **版本兼容核对**（SCG train 矩阵、SAS 1.5.8 与 Boot 3.5）+ diff review | P7 | |
+| P8 | 红线 grep 验查（含红线 7 自定义点唯一性）+ 统一编译（`mvn -q package`、`pnpm -r build`）+ **版本兼容核对**（Boot 3.5 ↔ SC 2025.0 ↔ SCA 2025.0.0.0 三线 + SAS 1.5.8 ↔ SS 6.5）+ diff review | P7 | |
 
 **实施规则**（本流程默认）：并行子代理文件集互斥、不跑构建；主会话统一编译 + diff review。
 
@@ -536,7 +564,7 @@ MySQL 库 `scaffold_auth`（UTF8MB4）；Redis 默认库 0，key 前缀 `scaffol
 
 1. **RT 轮换（红线 7 验证）**：换码取得 RT → 刷新得新 AT+新 RT → **重放旧 RT → `invalid_grant`**；且轮换全程无 `reuseRefreshTokens=true` 配置残留。
 2. **全链路冒烟**：`scripts/smoke-test.ps1`——按 P0 序启动全栈 → admin 登录 → console API 200 → 同一登录态访问 portal 免重登（SSO）→ 未带令牌调 API 得统一 401 响应体。
-3. **aud 隔离**：持仅含 console aud 的令牌调 portal API → 403（红线 4）。
+3. **aud 隔离（A9）**：持仅含 console aud 的令牌调 portal API → **403**（`3xxxxx` 码段），**不得**返回 401——验签链只判 iss/exp/签名（失败 401），aud 在认证成功后裁决（§4.7 ④），以保证前端不会把"令牌不对系统"误判成"该刷新"。
 4. **Nacos 注册可见（降级定位）**：停掉 console 实例 → Nacos 控制台实例变不健康/被剔除（Nginx 直连路由不受注册影响）；重启后恢复（P7 冒烟项）。
 5. **可扩展性**：按 §4.6 六步复制第三系统（不改 auth-center 代码）→ 登录与调用成功（红线 2）。
 6. **红线 grep**：业务后端无密码存储/无令牌签发；前端无明文密钥/无 localStorage 存 token；源码无硬编码私钥；**自定义 generator 全库唯一**（红线 1/5/6/7）。
