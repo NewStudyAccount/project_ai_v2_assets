@@ -29,7 +29,7 @@
 | POST | `/oauth2/token` | 公开客户端 `client_id` + PKCE verifier；机密客户端加 client_secret | grant=`authorization_code` / `refresh_token`（轮换） |
 | POST | `/oauth2/revoke` | client 凭证 | 令牌吊销（RT/AT） |
 | POST | `/oauth2/introspect` | 机密客户端 | 令牌检视（预留） |
-| GET | `/userinfo` | Bearer AT | OIDC 用户信息（`sub`/`name`/`roles`） |
+| GET | `/userinfo` | Bearer AT | OIDC 用户信息（`sub`/`name`；**不含角色/权限**） |
 | GET/POST | `/connect/logout` | Session | RP-initiated logout（`id_token_hint`、`post_logout_redirect_uri` 白名单） |
 
 **`POST /oauth2/token` 响应（协议 JSON）**：
@@ -41,7 +41,7 @@
 }
 ```
 
-JWT claims（AT）：`iss`=SCAFFOLD_ISSUER、`sub`=username、`name`=displayName、`aud`（服务名）、`roles`[]、`perms`[]（API 型快照，D18）、`iat`/`exp`。协议错误：`invalid_grant`（旧 RT 重放/验证码错）、`invalid_client`、`invalid_request`、`unauthorized_client`。
+JWT claims（AT）：`iss`=SCAFFOLD_ISSUER、`sub`=username、`name`=displayName、`aud`（服务名）、`iat`/`exp`（**仅身份，不含 `roles`/`perms`**——角色/权限不出各自系统，D18 二次修订）。协议错误：`invalid_grant`（旧 RT 重放/验证码错）、`invalid_client`、`invalid_request`、`unauthorized_client`。
 
 **② 页面/会话端点（自托管）**：
 
@@ -59,10 +59,9 @@ JWT claims（AT）：`iss`=SCAFFOLD_ISSUER、`sub`=username、`name`=displayName
 |---|---|
 | 鉴权 | `X-Internal-Secret: ${SCAFFOLD_INTERNAL_SECRET}`（缺失/不符 → 401） |
 | 请求 | `{ "username": "admin", "password": "..." }`（均非空，否则 `100001`） |
-| 成功 | `{ "code": 0, "message": "ok", "data": { "verified": true, "user": { "id": 1, "username": "admin", "displayName": "管理员", "enabled": true, "roles": ["ADMIN"], "perms": ["user:list", "..."] } } }` |
+| 成功 | `{ "code": 0, "message": "ok", "data": { "verified": true, "user": { "id": 1, "username": "admin", "displayName": "管理员", "enabled": true } } }` |
 | 校验不通过 | `data.verified = false`（**用户不存在/密码错/停用一律同一结果**，防枚举） |
-| `roles` | 角色 `code` 数组（含继承链展开） |
-| `perms` | **API 型**权限点 `code` 数组（继承展开并集；不含 MENU/BUTTON/DIR） |
+| 出参边界 | **只含身份，不含角色/权限**（`roles`/`perms` 一律不出参）——角色/权限信息只在各系统内部使用、不出各自系统 |
 | 约束 | 响应**永不**含 `password`/哈希；超时建议 2s；用户中心异常 → HTTP 5xx → 认证中心转"认证服务暂不可用" |
 
 ### 16.3 用户中心管理 API（`/api/user/**`，aud 含 `user`）
@@ -103,7 +102,7 @@ JWT claims（AT）：`iss`=SCAFFOLD_ISSUER、`sub`=username、`name`=displayName
 | # | 方法/路径 | 权限点 | 响应 data |
 |---|---|---|---|
 | 11 | GET `/api/user/me/menus` | 登录即可 | 菜单树：`[{id, name, path, component, icon, type, children:[...], perms:[]}]`——仅 DIR/MENU/BUTTON，按角色权限并集过滤（无权节点不返回） |
-| 12 | GET `/api/user/me/permissions` | 登录即可 | `["user:list", ...]`（API 型权限码，与 JWT perms 同源） |
+| 12 | GET `/api/user/me/permissions` | 登录即可 | `["user:list", ...]`（API 型权限码，本系统内部解析、不读 JWT） |
 
 ### 16.4 错误码表（用户中心 `60xxxx` + 授权细分）
 

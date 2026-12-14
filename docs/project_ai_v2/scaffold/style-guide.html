@@ -121,8 +121,8 @@ tr.hoverrow { background: var(--color-primary-light-bg); }
 .btn.text { color: var(--color-primary); padding: 8px 10px; }
 .btn.lg { padding: 10px 22px; }
 .btn.disabled { background: var(--gray-100); color: var(--color-text-muted); }
-.portal-top { height: 56px; background: var(--color-bg-card); border-bottom: 1px solid var(--color-border); display: flex; align-items: center; justify-content: space-between; padding: 0 20px; }
-.portal-nav { display: flex; align-items: center; gap: 22px; }
+.home-top { height: 56px; background: var(--color-bg-card); border-bottom: 1px solid var(--color-border); display: flex; align-items: center; justify-content: space-between; padding: 0 20px; }
+.home-nav { display: flex; align-items: center; gap: 22px; }
 .pnav { font-size: 13px; color: var(--color-text-secondary); }
 .pnav.active { color: var(--color-primary); }
 .hero { background: var(--color-bg-card); padding: 40px 24px 34px; text-align: center; border-bottom: 1px solid var(--color-border); }
@@ -171,7 +171,7 @@ tr.hoverrow { background: var(--color-primary-light-bg); }
 
   <div class="doc-head">
     <h1>Scaffold 前端风格指南</h1>
-    <div class="sub">设计定稿 §13 的可执行对照页 · console / portal 共用令牌，布局各异 · 与 tokens.css / element-override.css 逐字段同源</div>
+    <div class="sub">设计定稿 §13 的可执行对照页 · 各前端共用令牌，布局按需 · 与 tokens.css / element-override.css 逐字段同源</div>
     <div class="meta">
       <span class="chip">基调：现代简洁 · 亮色</span>
       <span class="chip">主色 #2563EB</span>
@@ -181,8 +181,8 @@ tr.hoverrow { background: var(--color-primary-light-bg); }
     </div>
     <div class="toc">
       <a href="#tokens">1 设计令牌</a>
-      <a href="#console">2 console 管理端</a>
-      <a href="#portal">3 portal 门户端</a>
+      <a href="#admin">2 管理端</a>
+      <a href="#home">3 门户端</a>
       <a href="#components">4 组件基线与登录页</a>
       <a href="#elmap">5 Element Plus 映射</a>
     </div>
@@ -271,8 +271,8 @@ tr.hoverrow { background: var(--color-primary-light-bg); }
     </div>
   </section>
 
-  <section id="console">
-    <h2>2 · console 管理端</h2>
+  <section id="admin">
+    <h2>2 · 管理端</h2>
     <div class="desc">三段式：侧边栏 240px（折叠 64px）+ 顶栏 48px + 内容区（内边距 24px、卡片承载）。信息密度优先，表格是主角。</div>
     <div class="mockframe">
       <div class="screen">
@@ -306,9 +306,9 @@ tr.hoverrow { background: var(--color-primary-light-bg); }
               </div>
               <table>
                 <tr><th>用户名</th><th>来源系统</th><th>时间</th><th>状态</th></tr>
-                <tr><td class="strong">admin</td><td>console</td><td>12-14 16:20</td><td><span class="pill ok">成功</span></td></tr>
-                <tr class="hoverrow"><td class="strong">guest</td><td>portal</td><td>12-14 16:12</td><td><span class="pill warn">待复核</span></td></tr>
-                <tr><td class="strong">ops01</td><td>console</td><td>12-14 15:58</td><td><span class="pill bad">失败</span></td></tr>
+                <tr><td class="strong">admin</td><td>管理端</td><td>12-14 16:20</td><td><span class="pill ok">成功</span></td></tr>
+                <tr class="hoverrow"><td class="strong">guest</td><td>门户端</td><td>12-14 16:12</td><td><span class="pill warn">待复核</span></td></tr>
+                <tr><td class="strong">ops01</td><td>管理端</td><td>12-14 15:58</td><td><span class="pill bad">失败</span></td></tr>
               </table>
               <div class="pager"><span>上一页</span><span class="cur">1</span><span>2</span><span>下一页</span></div>
             </div>
@@ -318,15 +318,15 @@ tr.hoverrow { background: var(--color-primary-light-bg); }
     </div>
   </section>
 
-  <section id="portal">
-    <h2>3 · portal 门户端</h2>
+  <section id="home">
+    <h2>3 · 门户端</h2>
     <div class="desc">顶栏 64px + hero（大留白、单主色点缀）+ 功能卡片栅格 + 细页脚；内容最大宽 1200px 居中。</div>
     <div class="mockframe">
-      <div class="portal-top">
-        <div class="portal-nav">
+      <div class="home-top">
+        <div class="home-nav">
           <div style="display:flex;align-items:center;gap:8px">
             <div class="logincard-mark" style="width:28px;height:28px;border-radius:8px;background:var(--color-primary)"></div>
-            <span style="font-size:16px;font-weight:500">Portal</span>
+            <span style="font-size:16px;font-weight:500">门户端</span>
           </div>
           <span class="pnav active">首页</span>
           <span class="pnav">产品</span>
@@ -406,7 +406,7 @@ tr.hoverrow { background: var(--color-primary-light-bg); }
       <div class="loginwrap">
         <div class="logincard">
           <div class="mark"></div>
-          <div class="sys">Scaffold Console</div>
+          <div class="sys">Scaffold 管理端</div>
           <div class="tip">统一认证中心托管登录页<br>本页仅作跳转入口</div>
           <div class="loginbtn">登 录</div>
           <div class="agree">登录即代表同意服务条款</div>
@@ -437,7 +437,7 @@ tr.hoverrow { background: var(--color-primary-light-bg); }
   </section>
 
   <div class="note">
-    <b>契约口径（§13.7）</b>：本页与 <code style="font-family:var(--font-mono)">tokens.css</code> / <code style="font-family:var(--font-mono)">element-override.css</code> 逐字段一致，是设计令牌的"活文档"。改令牌 = 契约变更，console / portal 同步修改；页面与组件内禁止散写色值与魔法间距（S4 review 检查项）。暗色主题仅保留 <code style="font-family:var(--font-mono)">[data-theme="dark"]</code> 占位，本期不实现。
+    <b>契约口径（§13.7）</b>：本页与 <code style="font-family:var(--font-mono)">tokens.css</code> / <code style="font-family:var(--font-mono)">element-override.css</code> 逐字段一致，是设计令牌的"活文档"。改令牌 = 契约变更，各前端同步修改；页面与组件内禁止散写色值与魔法间距（S4 review 检查项）。暗色主题仅保留 <code style="font-family:var(--font-mono)">[data-theme="dark"]</code> 占位，本期不实现。
   </div>
 
 </div>

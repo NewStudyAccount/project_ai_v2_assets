@@ -10,26 +10,22 @@
 ```mermaid
 flowchart LR
     B[浏览器] --> N[Nginx :80 统一入口·虚拟机]
-    N -->|静态资源 /console /portal /user| FW[console-web / portal-web / user-center-web]
+    N -->|静态资源 /user…| FW[user-center-web 等各系统前端]
     N -->|/.well-known /oauth2 /userinfo /connect /login /logout| A[auth-center :9000<br/>SAS 1.5.8 · 自带登录页]
-    N -->|/api/console/**| C[console :8081]
-    N -->|/api/portal/**| P[portal :8082]
     N -->|/api/user/**| U[user-center :8083]
     A -->|verify·X-Internal-Secret| U
     A -. 注册/心跳 .-> NC[(Nacos :8848)]
-    C -. 注册/心跳 .-> NC
-    P -. 注册/心跳 .-> NC
     U -. 注册/心跳 .-> NC
     A --> M[(MySQL 3306<br/>scaffold_auth)]
     U --> M2[(MySQL<br/>scaffold_user)]
     A --> R[(Redis 6379)]
     FW -. PKCE 授权码 .-> A
-    C & P -. JWKS 本地验签 .-> A
+    U -. JWKS 本地验签 .-> A
 ```
 
-- **部署形态（2026-12-14 二次定案：全栈虚拟机）**：中间件（MySQL/Redis/Nacos/Kafka）+ **Nginx** + 三后端（auth-center/console/portal）+ 前端构建产物**全部运行在虚拟机**；开发机仅承担开发/构建/浏览器访问。P0 改为"**连通性验证 + 连接信息登记 + 应用部署**"。
-- **中间件连接口径（A1 同款单点）**：虚拟机地址由 `SCAFFOLD_INFRA_HOST` 环境变量**单点定义**，各连接串统一派生、**不得**散落硬编码 IP——MySQL `jdbc:mysql://<INFRA_HOST>:3306/scaffold_auth`、Redis `<INFRA_HOST>:6379`、Nacos `spring.cloud.nacos.server-addr=<INFRA_HOST>:8848`、Kafka `bootstrap-servers=<INFRA_HOST>:9092`、Nacos 控制台 `http://<INFRA_HOST>:8080`；**对外入口 `http://<INFRA_HOST>`（Nginx :80，亦为 issuer 基准值）**，Nginx 反代目标为虚拟机本机回环 `127.0.0.1:9000/8081/8082`。虚拟机侧需对开发机放行 **80 / 3306 / 6379 / 8848 / 9848 / 9849 / 9092**（+8080 控制台），属 P0 检查项。
-- **启动顺序（P0 脚本固化，虚拟机内）**：中间件常驻 → **Nginx**（issuer discovery 依赖，**必须先于后端**）→ **user-center**（认证取数依赖，先于 auth-center）→ auth-center → console / portal；前端为静态产物，发布至 Nginx 目录即生效。
+- **部署形态（2026-12-14 二次定案：全栈虚拟机）**：中间件（MySQL/Redis/Nacos/Kafka）+ **Nginx** + 后端（auth-center/user-center 等业务系统）+ 前端构建产物**全部运行在虚拟机**；开发机仅承担开发/构建/浏览器访问。P0 改为"**连通性验证 + 连接信息登记 + 应用部署**"。
+- **中间件连接口径（A1 同款单点）**：虚拟机地址由 `SCAFFOLD_INFRA_HOST` 环境变量**单点定义**，各连接串统一派生、**不得**散落硬编码 IP——MySQL `jdbc:mysql://<INFRA_HOST>:3306/scaffold_auth`、Redis `<INFRA_HOST>:6379`、Nacos `spring.cloud.nacos.server-addr=<INFRA_HOST>:8848`、Kafka `bootstrap-servers=<INFRA_HOST>:9092`、Nacos 控制台 `http://<INFRA_HOST>:8080`；**对外入口 `http://<INFRA_HOST>`（Nginx :80，亦为 issuer 基准值）**，Nginx 反代目标为虚拟机本机回环 `127.0.0.1:9000/8083` 等（各系统端口）。虚拟机侧需对开发机放行 **80 / 3306 / 6379 / 8848 / 9848 / 9849 / 9092**（+8080 控制台），属 P0 检查项。
+- **启动顺序（P0 脚本固化，虚拟机内）**：中间件常驻 → **Nginx**（issuer discovery 依赖，**必须先于后端**）→ **user-center**（认证取数依赖，先于 auth-center）→ auth-center（其余业务系统按需随后）；前端为静态产物，发布至 Nginx 目录即生效。
 - **Nacos 接入要点**：虚拟机已部署（3.x 单机）；客户端 gRPC 端口 = 8848+1000/1001（**9848/9849 必须同时放行**，只放 8848 会注册异常）；控制台 `http://<INFRA_HOST>:8080`（3.x 独立端口，版本口径见 §3.2）。
 - **Kafka 接入要点**：虚拟机已部署 KRaft 单机（Broker `9092`，无 ZooKeeper）；本期基础设施就位、无业务生产/消费（D16，组件口径见 §3.2）。
 - **令牌流**：前端经授权码 + PKCE 在认证中心登录 → 取 JWT（含 audience）→ `Authorization: Bearer` → Nginx 透传 → 资源后端**缺令牌前置过滤 + 本地 JWKS 验签**（验签/过期失败 → 401；aud 不含本系统 → **403**，裁决分工见 §4.7 ④）。
@@ -55,7 +51,7 @@ flowchart LR
 | | JWT 库 | **Nimbus JOSE+JWT**（`spring-security-oauth2-jose`） | 随 Boot BOM 零显式定版；**不得**混引第二套 JWT 库（jjwt / auth0 等），验签栈唯一 |
 | | 密码哈希 | BCrypt（`spring-security-crypto`） | 随 Boot BOM；红线 6 |
 | 微服务治理（D12） | **Spring Cloud Alibaba** | **2025.0.0.0**（2025.0.x 线） | SCA 官方版本说明已核：2025.0.0.0 ↔ SC 2025.0.x + Boot 3.5.x；⚠️ 2025.1.x 为 Boot 4 线，**不得**混用；BOM `spring-cloud-alibaba-dependencies` 显式 import |
-| | Nacos 客户端（`spring-cloud-starter-alibaba-nacos-discovery`） | 随 SCA BOM（配套 Nacos client 3.0.3） | 三 Java 服务共用同一 starter；**不得**绕过 SCA 自引裸 `nacos-client` |
+| | Nacos 客户端（`spring-cloud-starter-alibaba-nacos-discovery`） | 随 SCA BOM（配套 Nacos client 3.0.3） | 各 Java 服务共用同一 starter；**不得**绕过 SCA 自引裸 `nacos-client` |
 | | **Nacos Server** | **3.3.x**（主线稳定，实施时锁定 ≥3.3.1；如需严格同版可回退官方配套基线 3.0.3） | 官方 release 锁定；**虚拟机已部署**（2026-12-14）；3.x 控制台为独立端口（`http://<INFRA_HOST>:8080`） |
 | | Spring Cloud LoadBalancer | 4.x（随 SC 2025.0.x BOM） | `spring-cloud-starter-loadbalancer`；原 `lb://` 路由已取消，本期仅作服务间调用预留（无消费方可不引），实施时随 train 定点 |
 | | Spring Boot Actuator | 随 Boot BOM | `/actuator/health` 健康检查 + 优雅停机（Nacos 心跳/下线、P7 冒烟依赖）；仅暴露 health |
@@ -95,23 +91,22 @@ flowchart LR
 
 > 2026-12-07 修订（D5）：按"每个系统独立运行"口径**取消 Spring Cloud Gateway**——统一网关只是看似全局的一层运行时依赖；路由与接入收口由 Nginx + 各系统自身完成。**除认证中心（自带登录页），其余系统均为前后端分离。**
 
-- Nginx（`:80`，**虚拟机**）为**唯一入口**：托管两前端构建产物（`/console/`、`/portal/`，SPA fallback），按路径前缀**直连虚拟机内**各服务（反代 `127.0.0.1:9000 / 8081 / 8082`）；**不做**业务逻辑、**不做**令牌裁决。
+- Nginx（`:80`，**虚拟机**）为**唯一入口**：托管各系统前端构建产物（SPA fallback），按路径前缀**直连虚拟机内**各服务（反代 `127.0.0.1:9000 / 8083` 等）；**不做**业务逻辑、**不做**令牌裁决。
 - **路由表（`nginx.conf`；目标均为虚拟机内回环 `127.0.0.1:<port>`）**：
 
 | 路径前缀 | 目标 |
 |---|---|
-| `/console/**`、`/portal/**` | 前端构建产物（SPA fallback） |
+| `/<sys>/**`（各系统前端路径） | 前端构建产物（SPA fallback） |
 | `/.well-known/**` | `auth-center :9000`（discovery / jwks 元数据） |
 | `/oauth2/**` | `auth-center :9000`（authorize / token / jwks / revoke / introspect） |
 | `/userinfo`、`/connect/**` | `auth-center :9000`（OIDC userinfo / RP-initiated logout） |
 | `/login`、`/logout` | `auth-center :9000`（自托管登录页 / 本地登出） |
-| `/api/console/**` | `console :8081` |
-| `/api/portal/**` | `portal :8082` |
 | `/api/user/**` | `user-center :8083` |
+| `/api/<sys>/**`（新系统各加一行） | `<sys> :<port>` |
 
 > **`/internal/**` 不登记**（用户中心认证取数接口，外部访问 404；§14.4）。
 
-> **路由键与 SAS 端点同源（A2）**：以上前缀以 `/.well-known/openid-configuration` 实际输出为准。`/userinfo` 与 `/connect/**` **必须**单独登记——否则会落进 `/console/**` 的 SPA fallback，返回 HTML 而非 JSON（表现为取用户信息静默失败、登出 404）。**不得**登记 `/jwks` 这类非默认路径。
+> **路由键与 SAS 端点同源（A2）**：以上前缀以 `/.well-known/openid-configuration` 实际输出为准。`/userinfo` 与 `/connect/**` **必须**单独登记——否则会落进各系统前端的 SPA fallback，返回 HTML 而非 JSON（表现为取用户信息静默失败、登出 404）。**不得**登记 `/jwks` 这类非默认路径。
 
 **issuer 口径（A1，唯一事实源）**：
 
@@ -119,22 +114,21 @@ flowchart LR
 - **基准值（2026-12-14 全栈虚拟机定案）**：`SCAFFOLD_ISSUER = http://<INFRA_HOST>`（虚拟机 Nginx :80 对外地址）——浏览器（开发机）与资源端（虚拟机内）均可达，discovery 返回的绝对端点同源，无需另配。
 - **启动序倒置（原备选升格的连带）**：资源端启动期 discovery 经 Nginx → **Nginx 必须先于后端启动**（§3.1 启动序已同步；原"localhost:9000 直连免倒序"口径随之作废）。
 - **开发变体（可选）**：后端全栈在开发机直跑调试时，可临时 `SCAFFOLD_ISSUER=http://localhost:9000`（本地 auth-center）——三处同值机制不变、仅取值不同；**基准拓扑仍以虚拟机为准**。
-- **dev 跨源后果**：开发机 SPA（`:5173`/`:5174`）调 `http://<INFRA_HOST>` 的 token / userinfo 属跨源 → auth-center **必须**配 CORS 白名单（仅这两个来源，禁 `*`）；虚拟机同源部署（都走 Nginx）无此问题。
+- **dev 跨源后果**：开发机 SPA（各前端 dev 端口）调 `http://<INFRA_HOST>` 的 token / userinfo 属跨源 → auth-center **必须**配 CORS 白名单（仅登记的前端来源，禁 `*`）；虚拟机同源部署（都走 Nginx）无此问题。
 
 - **缺令牌前置过滤下沉各系统**：各系统接入层（`xxx-gateway` filter / framework Security）自查"有无令牌"（缺 → 统一 401 响应体），并**本地 JWKS 验签（iss/exp/签名）+ aud 裁决**（红线 4 裁决不变）。**401/403 分工固定（A9）**：签名/过期/格式失败 → **401**（`authenticationEntryPoint`）；签名通过但 **aud 不含本系统 → 403**（`accessDeniedHandler`，码段 `3xxxxx`）——否则前端会把"令牌不是发给本系统的"误判为"该刷新"，陷入刷新循环。
 - **多实例扩展**：Nginx upstream 组（同系统多端口）做负载均衡；Session 已落 Redis（§3.2）、授权记录落 MySQL，多实例无需粘性会话。
 - dev 阶段（开发机跑前端）：`/api/**` 走 Vite proxy → `http://<INFRA_HOST>`（同源化，业务接口零 CORS）；OIDC 走 `VITE_ISSUER=http://<INFRA_HOST>` + auth-center 的 dev CORS 白名单（见上）。
 - **实施前置**：Nginx 已在虚拟机（2026-12-14）；实施内容 = `nginx.conf` 部署 + 前端产物发布目录规划。
 
-### 4.3 业务系统（用户中心 + 2 示例系统，微服务形态）
+### 4.3 业务系统（用户中心起步，新系统按需扩展，微服务形态）
 
 | 系统 | 前端 | 后端 | 端口 | Nacos 服务名 |
 |---|---|---|---|---|
 | **user-center（用户中心，真实业务 §14）** | `frontend/user-center-web` | `backend/user-center/`（六件套，部署单元 user-center-server） | 5175 / 8083 | `user-center` |
-| console（管理端，模板示例） | `frontend/console-web`（Vue3+Vite+TS） | `backend/console/`（多模块资源服务，部署单元 console-server） | 5173 / 8081 | `console` |
-| portal（门户端，模板示例） | `frontend/portal-web` | `backend/portal/`（多模块资源服务，部署单元 portal-server） | 5174 / 8082 | `portal` |
+| 新系统（按需逐个补齐） | `frontend/<sys>-web` | `backend/<sys>/`（多模块资源服务） | 按 §4.5 分配 | `<sys>` |
 
-- 后端均含：`oauth2-resource-server`（issuer-uri + aud 校验）+ Nacos discovery + MyBatis-Plus（业务表归属各自库；用户中心建 `user_account`，示例系统本期无表）。
+- 后端均含：`oauth2-resource-server`（issuer-uri + aud 校验）+ Nacos discovery + MyBatis-Plus（业务表归属各自库；用户中心建 `user_account`，其余系统业务表随其业务自建）。
 - 各系统数据/启动/代码完全独立，**零共享代码**（系统自治口径，风险 R-4 由结构根除）；跨系统一致性只靠 §4.5 契约；**认证取数除外**（auth-center → user-center 内部接口，§14.4）。
 
 ## 8. 兼容性与迁移
@@ -143,7 +137,7 @@ flowchart LR
 |---|---|---|
 | 存量数据 | 无（空仓空库） | `sql/schema.sql` + `seed.sql` 一次初始化 |
 | 旧版本调用方 | 无 | — |
-| 发布顺序 | — | 虚拟机内：中间件 + **Nginx**（常驻，**须先于后端**，issuer discovery 依赖）→ `auth-center → console/portal（server 部署单元）` → 前端产物发布至 Nginx；开发机仅构建与上传（**无 gateway 环节**） |
+| 发布顺序 | — | 虚拟机内：中间件 + **Nginx**（常驻，**须先于后端**，issuer discovery 依赖）→ `auth-center → 各业务系统（server 部署单元）` → 前端产物发布至 Nginx；开发机仅构建与上传（**无 gateway 环节**） |
 | 回滚 | — | git revert 单提交粒度；SQL 幂等可重放 |
 
 ---

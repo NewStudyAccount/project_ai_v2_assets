@@ -185,7 +185,7 @@ CREATE TABLE IF NOT EXISTS role_permission (
 
 | 文件 | 内容 |
 |---|---|
-| `seed.sql`（scaffold_auth） | `oauth2_registered_client` 种子：`console`/`portal`/`user-center-web` 三个公开客户端（`authorization_code`+`refresh_token`、PKCE 必须、dev/prod 两套 redirect_uri、aud 与服务名一致）；红线 2 数据面——**新系统只在此加一行** |
+| `seed.sql`（scaffold_auth） | `oauth2_registered_client` 种子：`user-center-web` 公开客户端（`authorization_code`+`refresh_token`、PKCE 必须、dev/prod 两套 redirect_uri、aud 与服务名一致）；红线 2 数据面——**新系统只在此加一行** |
 | `seed-user.sql`（scaffold_user） | 角色：`ADMIN`（全权限）/`USER`（基础）；权限点基线：目录"系统管理"→ 菜单"用户管理/角色管理/权限管理"→ 按钮+API 点（`user:*`/`role:*`/`perm:*`，含 `role:assign-perm`、`user:assign-role`）；账号：`admin/admin123`（⚠️演示口令仅本地，README 显著标注）+ 绑定 ADMIN |
 
 ### 15.6 生命周期与变更规约
@@ -193,4 +193,4 @@ CREATE TABLE IF NOT EXISTS role_permission (
 - **容量预期**：用户 <1000、角色 <100、权限点 <2000（OA 级）；无分表分库，`updated_at` 无审计表（OA 升级补操作日志表）。
 - **重启不清库**（D6 持久化）；演示数据随种子可重建。
 - **变更规约**：脚手架期直接改 `schema*.sql` + 重放（幂等）；进入业务期后**只加列不改列**、变更走增量脚本并在本册登记；SAS 官方两表**永不改列**（升级靠 SAS 版本迁移脚本）。
-- **权限快照一致性**：`role_permission`/`user_role` 变更不影响已签发 JWT（快照语义 §14.4）；刷新令牌时重建 perms。
+- **权限生效一致性**：`role_permission`/`user_role` 变更由各系统**内部解析**即时反映（不进 JWT、不出本系统）；`@RequiresPerm` 比对的是本系统内部权限源（§14.4）。

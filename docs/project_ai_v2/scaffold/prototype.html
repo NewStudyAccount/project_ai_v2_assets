@@ -320,7 +320,7 @@ td.strong { color: var(--color-text-primary); }
           </div>
           <div class="row">
             <button class="btn ghost sm" data-step="关闭「分配角色」弹窗" data-api="">取 消</button>
-            <button class="btn primary sm" data-step="提交「分配角色」" data-api="PUT|/api/user/users/1/roles|user:assign-role|user-center" data-close="dlg-roles" data-toast="角色已更新（演示，快照语义：刷新令牌后生效）">确 定</button>
+            <button class="btn primary sm" data-step="提交「分配角色」" data-api="PUT|/api/user/users/1/roles|user:assign-role|user-center" data-close="dlg-roles" data-toast="角色已更新（演示，@RequiresPerm 内部解析即时生效）">确 定</button>
           </div>
         </div>
       </div>
@@ -353,7 +353,7 @@ td.strong { color: var(--color-text-primary); }
           </div>
           <div class="row">
             <button class="btn ghost sm" data-step="关闭「权限分配」弹窗" data-api="">取 消</button>
-            <button class="btn primary sm" data-step="提交「权限分配」" data-api="PUT|/api/user/roles/1/permissions|role:assign-perm|user-center" data-close="dlg-perm" data-toast="权限已更新（快照语义：旧令牌不变，刷新后生效）">确 定</button>
+            <button class="btn primary sm" data-step="提交「权限分配」" data-api="PUT|/api/user/roles/1/permissions|role:assign-perm|user-center" data-close="dlg-perm" data-toast="权限已更新（演示，@RequiresPerm 内部解析即时生效）">确 定</button>
           </div>
         </div>
       </div>

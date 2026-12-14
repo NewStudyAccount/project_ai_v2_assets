@@ -15,13 +15,13 @@
 | **权限模型（RBAC）** | **用户中心** | 角色、权限点（目录/菜单/按钮/接口）、用户-角色、角色-权限、角色继承（14.3） |
 | 用户资料 | **用户中心** | 显示名、头像等（本期并入账号表，演进拆 `user_profile`） |
 | 认证流程与令牌 | **认证中心** | 登录页、会话、授权码/PKCE、JWT 签发与轮换（§4.1 auth 分册）；**不存密码、不裁决业务权限** |
-| 业务系统 | console / portal | 保留为**模板示例**（§4.6 六步复制的对象），本期无真实业务 |
+| 其他业务系统 | （按需逐个补齐） | 沿用 §4.6 单系统骨架扩展，各系统自有业务与权限（角色/权限不出各自系统） |
 
 **本期功能清单（用户中心）**：
 
 1. 账号管理：列表/查询、创建、编辑（显示名）、启用/停用、初始化/重置密码、用户授权（分配角色）；
 2. **权限管理（OA 基座，D18）**：角色管理（增删改、**权限分配**、**角色继承**）、权限点管理（目录/菜单/按钮/接口四型，树形）；
-3. **认证取数接口**：`POST /internal/users/verify`——校验凭证并返回用户数据 + 角色 + 接口权限（14.4）；
+3. **认证取数接口**：`POST /internal/users/verify`——校验凭证并返回用户**身份**数据（不含角色/权限，14.4）；
 4. **我的权限**：`GET /api/user/me/menus`（菜单/按钮树，前端动态路由与按钮可见性）；
 5. 管理面前端 `user-center-web`：用户 / 角色 / 权限点三个管理页（风格 §13）。
 
@@ -66,7 +66,7 @@
 | `DIR` | （仅分组，无鉴权语义） | 前端菜单目录 | `/api/user/me/menus` 树 |
 | `MENU` | `user:list` | 前端菜单/路由可见性 | 同上 |
 | `BUTTON` | `user:create` | 前端按钮可见性 | 同上（树内节点） |
-| `API` | `user:create`（可与按钮同码） | **后端接口鉴权** | JWT `perms` + `@RequiresPerm` |
+| `API` | `user:create`（可与按钮同码） | **后端接口鉴权** | 本系统权限源 + `@RequiresPerm`（内部解析） |
 
 - `code` 全局唯一（建议 `资源:操作` 命名：`user:list` / `role:assign-perm` / `perm:edit`）；一个 code 可同时挂 BUTTON 与 API 两个点（前端可见性与后端校验共享标识）。
 - 授权语义：**用户 → 角色（含继承链）→ 权限点**，取值 = 继承展开后的**并集**。
@@ -84,13 +84,11 @@ Body:   { "username": "admin", "password": "..." }
 200:    { "code": 0, "message": "ok", "data": {
             "verified": true,
             "user": { "id": 1, "username": "admin", "displayName": "管理员",
-                      "enabled": true,
-                      "roles":  ["ADMIN"],
-                      "perms":  ["user:list", "user:create", "role:assign-perm", "..."] } } }
+                      "enabled": true } } }
 ```
 
-- **`perms` 只含 `API` 型权限标识**（继承展开并集，登录时快照）；菜单/按钮**不进 JWT**（控制 token 体积——OA 级权限点数百个）。
-- **职责边界（D17）**：BCrypt 比对**只在用户中心**，**密码与哈希永不离开用户中心**；认证中心只消费"结果 + 用户数据"。
+- **出参只含身份，不含角色/权限**（边界：**角色、权限信息只在各系统内部使用、不出各自系统**）——verify 是用户中心→认证中心的**跨系统**取数，故不携带 RBAC 数据；认证中心只据此装配身份 claims。
+- **职责边界（D17）**：BCrypt 比对**只在用户中心**，**密码与哈希永不离开用户中心**；认证中心只消费"校验结果 + 身份数据"（**不含角色/权限**）。
 - **防账号枚举**：用户不存在 / 密码错 / 账号停用 → 一律 `verified: false`；认证中心统一提示"用户名或密码错误"。
 - **失败语义**：用户中心不可用/超时（建议 2s）→ "认证服务暂不可用"；**不得**降级本地校验。
 - **安全**：`/internal/**` **不经 Nginx 暴露**（外部 404）+ `X-Internal-Secret`（环境变量，零硬编码）；演进 client_credentials JWT（§12）。
@@ -105,25 +103,25 @@ sequenceDiagram
     FW->>A: GET /oauth2/authorize（PKCE）
     A-->>FW: 登录页 → POST /login（username/password）
     A->>U: POST /internal/users/verify（X-Internal-Secret）
-    U->>U: BCrypt 比对（唯一比对点）+ 展开角色继承链 → roles/perms 并集
-    U-->>A: verified + user（roles/perms）
-    A->>A: 装配 claims（sub/name/roles/perms）→ 发授权码
+    U->>U: BCrypt 比对（唯一比对点）→ 身份数据（角色/权限留本系统内部，不出）
+    U-->>A: verified + user（id/username/displayName/enabled）
+    A->>A: 装配 claims（sub/name）→ 发授权码
     FW->>A: POST /oauth2/token（code + code_verifier）
     A-->>FW: AT（JWT 30min）+ RT（8h，轮换）
     FW->>U: GET /api/user/me/menus（Bearer）
-    U-->>FW: 菜单/按钮树（按角色权限过滤）
+    U-->>FW: 菜单/按钮树（本系统内部按角色权限过滤）
 ```
 
 **权限生效面**：
 
 | 面 | 机制 | 位置 |
 |---|---|---|
-| 后端接口 | `@RequiresPerm("user:list")`（`common-web` 提供的 MethodSecurity 切面）→ 本地比对 JWT `perms` → 缺 → **403（code `31xxx`）** | 各系统（含 user-center 管理 API 自身） |
-| 前端路由/菜单 | 登录后调 `GET /api/user/me/menus`，动态注册路由 | 各前端 `lib/` + views |
+| 后端接口 | `@RequiresPerm("user:list")`（`common-web` 提供的 MethodSecurity 切面）→ 以 JWT `sub` 在**本系统**权限源内解析当前用户权限并比对（**不读 JWT perms**）→ 缺 → **403（code `31xxx`）** | 各系统（含 user-center 管理 API 自身；权限解析不出本系统） |
+| 前端路由/菜单 | 登录后调 `GET /api/user/me/menus`，动态注册路由 | 各系统前端 `lib/` + views |
 | 前端按钮 | 菜单树内 BUTTON 节点驱动显示/隐藏 | 各前端 |
-| 令牌 claims | `sub`=username、`name`=displayName、`roles`[]、`perms`[]（API 型快照） | auth-center 签发 |
+| 令牌 claims | `sub`=username、`name`=displayName（**仅身份，不含角色/权限**） | auth-center 签发 |
 
-**快照语义（明确边界）**：`perms` 在**签发/刷新令牌时**重建——权限变更在用户**下次登录或刷新令牌后生效**（AT 30min + RT 8h 轮换自然收敛）；OA 升级如需即时生效 → 演进 `perm_version` claim + 资源端比对（§12 登记）。
+**权限生效语义（明确边界）**：角色/权限**不进 JWT**、由各系统在**本系统内部**解析——权限变更在**下一次鉴权即生效**（如需缓存，TTL 内可见、可配）；角色/权限数据全程**不出各自系统**（跨系统只传身份 `sub`）。
 
 ### 14.5 管理面 API（`/api/user/**`，Bearer JWT，aud 含 `user`）
 
@@ -147,6 +145,6 @@ sequenceDiagram
 ### 14.6 与红线 / 测试的联动
 
 - **红线 1 不变**：密码只存用户中心 `user_account`；除用户中心外**不得**存储密码、**不得**引入 BCrypt；令牌签发只在认证中心。
-- **grep 验查更新（§11-6）**：除 `backend/user-center/` 外无 `password` 列/BCrypt 依赖；user-center 无 token 签发类；`verify`/`me/*` 响应 DTO 无 `password` 字段；**JWT 签发处无硬编码权限清单**（`perms` 一律取自 verify 响应）。
-- **测试要点（§11-9/10/11）**：①认证集成——密码错/停用/不存在统一提示（防枚举）；用户中心不可用的失败语义；verify 响应无密码/哈希（抓包比对）；②`/internal/**` 外部 404、无 `X-Internal-Secret` 401；③**RBAC**——无 `user:list` 的账号调 `GET /api/user/users` → 403（`31xxx`）；角色改权限后**旧令牌按快照生效**、刷新后生效；菜单树按权限过滤（无权菜单不返回）；角色继承（子角色权限并集）用例；互斥角色字段仅模型校验（唯一索引）不做强约束。
+- **grep 验查更新（§11-6）**：除 `backend/user-center/` 外无 `password` 列/BCrypt 依赖；user-center 无 token 签发类；`verify`/`me/*` 响应 DTO 无 `password` 字段、**verify 出参无 `roles`/`perms` 字段**；**JWT claims 无 `roles`/`perms`**；`@RequiresPerm` 权限源为**本系统内部**（grep 验查角色/权限不出各自系统）。
+- **测试要点（§11-9/10/11）**：①认证集成——密码错/停用/不存在统一提示（防枚举）；用户中心不可用的失败语义；verify 响应无密码/哈希**、无角色/权限字段**（抓包比对）；②`/internal/**` 外部 404、无 `X-Internal-Secret` 401；③**RBAC**——无 `user:list` 的账号调 `GET /api/user/users` → 403（`31xxx`）；角色改权限后**下一次鉴权即生效**（`@RequiresPerm` 内部解析，不读 JWT）；菜单树按权限过滤（无权菜单不返回）；角色继承（子角色权限并集）用例；互斥角色字段仅模型校验（唯一索引）不做强约束。
 - **实施插槽（§9）**：P5（user-center 六表 RBAC + 管理 API + `@RequiresPerm` 切面）、P6（三个管理页 + 动态菜单/按钮权限）、§11-11。

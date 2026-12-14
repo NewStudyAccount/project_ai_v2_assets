@@ -40,7 +40,7 @@
 |---|---|---|---|---|---|---|---|
 | `auth-center` | — | — | — | — | — | — | **单模块**（整体只有一个认证功能，不拆模块）：登录页 + provider/generator/key/mapper 全在 `com.scaffold.auth` 包内（⚠️红线 7 落点） |
 | `user-center` | ✅（verify 契约 + 管理 DTO） | ✅（core/web/datasource，含 `@RequiresPerm` 切面） | ✅ | ✅ | ✅（账号业务 + **RBAC** + **BCrypt 唯一比对点**） | ✅ | **真实业务系统（§14）**，六件套全量，OA 升级基座 |
-| `console` / `portal` | ✅（hello 契约） | ✅（core/web/datasource；redis/mq 本期不建，按需） | ✅ | ✅ | ✅（hello 业务） | ✅ | 模板参考系（六件套全链路示范） |
+| 新系统 `<sys>`（按需逐个补齐） | ✅ | ✅（core/web/datasource，按需） | ✅ | ✅ | ✅（具体业务） | ✅ | 沿用单系统骨架（§4.6）扩展 |
 
 **前端同口径**：`shared-api`/`shared-auth` 取消，各前端自带 `src/lib/{api,auth}`（同 `oauth4webapi` 流程、同 Result 契约）；**允许实现重复，禁止跨系统共享前端代码**；token 只存内存（红线 5）不变。登录封装出现 N 份拷贝是系统自治的**有意取舍**；第三系统出现且实现趋同时再评估抽 npm 私有包（§12 演进）。
 
@@ -48,7 +48,7 @@
 
 ### 4.5 统一规范（红线 3 落地）
 
-- 响应体 `{ "code": 0, "message": "ok", "data": ... }`；错误码段：`0` 成功；`1xxxxx` 参数/通用；`2xxxxx` 认证；`3xxxxx` 授权（**`30xxx` 受众/令牌不符、`31xxx` 权限不足**）；`9xxxxx` 系统；业务段 `40xxxx`（console）、`50xxxx`（portal）、`60xxxx`（user-center）——新增模块**必须**申请新段，**不得**复用他段。
+- 响应体 `{ "code": 0, "message": "ok", "data": ... }`；错误码段：`0` 成功；`1xxxxx` 参数/通用；`2xxxxx` 认证；`3xxxxx` 授权（**`30xxx` 受众/令牌不符、`31xxx` 权限不足**）；`9xxxxx` 系统；业务段 `60xxxx`（user-center）——新系统**必须**申请新段（如 `70xxxx` 起按序分配），**不得**复用他段。
 - 本契约是跨系统的**唯一共享物**：各系统在 `xxx-common-core`/`xxx-common-web` 独立实现，形状/码段**逐字段一致**，**不得**跨系统共享代码（§4.4 系统自治口径）。
 - 鉴权头 `Authorization: Bearer <jwt>`，全系统唯一。
 - 端口/服务名分配表**必须**写入根 README；新增系统**必须**登记，**不得**冲突。
@@ -60,7 +60,7 @@
 ```
 project_ai_v2/
 ├── README.md                    # 总入口：端口/Nacos 服务名分配表（§4.5）、技术栈版本表、目录说明（§10 对外交付）
-├── pom.xml                      # Maven 父：modules = auth-center、backend/console（聚合）、backend/portal（聚合）；统一 BOM（§3.2）
+├── pom.xml                      # Maven 父：modules = auth-center、backend/user-center（聚合）、backend/<新系统>（聚合）；统一 BOM（§3.2）
 ├── package.json                 # pnpm workspace 根：dev / build / lint（pnpm -r）
 ├── pnpm-workspace.yaml          # frontend/*（无 shared 包，系统自治 §4.4）
 ├── tsconfig.base.json           # 前端 TS 基座（各包 extends）
@@ -88,27 +88,16 @@ project_ai_v2/
 ├── backend/                     # 业务系统：每系统一个 Maven 聚合，结构镜像（模块按需裁剪，§4.4）
 │   ├── user-center/             # 用户中心（真实业务 §14；Nacos 服务名 user-center :8083，部署单元 user-center-server）
 │   │   ├── pom.xml              # 聚合 pom
-│   │   ├── user-center-api/     # 契约：verify DTO + 管理 API DTO（⚠️出参永无 password）
+│   │   ├── user-center-api/     # 契约：verify DTO（仅身份，无角色/权限）+ 管理 API DTO（⚠️出参永无 password）
 │   │   ├── user-center-common/  # 族：core / web / datasource（⚠️password 只在本系统 user_account）
 │   │   ├── user-center-framework/ # Security 资源服务 / MyBatis-Plus / Nacos 装配
 │   │   ├── user-center-gateway/ # 管理 API + `/internal/users/verify`（⚠️不经 Nginx 暴露）
 │   │   ├── user-center-service/ # 账号业务 + **RBAC（角色/权限/授权，D18）** + verify 实现（⚠️BCrypt 唯一比对点）
 │   │   └── user-center-server/  # 启动模块（唯一可部署 jar）
-│   ├── console/                 # console 系统（模板示例；Nacos 服务名 console :8081，部署单元 console-server）
-│   │   ├── pom.xml              # 聚合 pom
-│   │   ├── console-api/         # 契约：出入参 DTO + 接口定义（前端 types/ 对齐）
-│   │   ├── console-common/      # common 模块族（聚合，§4.4）：core 必建，web/datasource 本期建，redis/mq 按需
-│   │   │   ├── console-common-core/       # Result/异常/错误码/常量/工具（契约实现，零中间件）
-│   │   │   ├── console-common-web/        # 全局异常处理器/请求上下文/校验适配
-│   │   │   └── console-common-datasource/ # MyBatis-Plus 基座（分页/审计填充；本期无业务表）
-│   │   ├── console-framework/   # 系统级装配：Security 资源服务（issuer-uri+aud）/Nacos 注册/profile（不放代码件）
-│   │   ├── console-gateway/     # 接入层：HelloController + filter/（缺令牌前置过滤）+ dto/（仅 HTTP 适配；契约 DTO 在 console-api；⚠️不写业务）
-│   │   ├── console-service/     # 具体业务模块：impl/（hello 业务）+ mapper/entity（⚠️过滤下推 SQL）+ mq/（D16 预留位）
-│   │   └── console-server/      # 启动模块：ConsoleApplication + application.yml + 打包装配（唯一可部署 jar，只装配不写业务）
-│   └── portal/                  # portal 系统（同构，Nacos 服务名 portal :8082）
+│   └── <sys>/                   # 新系统（按需逐个补齐；结构=下方单系统切片模板，Nacos 服务名 <sys>，部署单元 <sys>-server）
 │
 ├── frontend/                    # pnpm workspace：每系统一个包，结构镜像
-│   ├── console-web/             # :5173，@scaffold/console-web
+│   ├── <sys>-web/               # 新系统前端模板（端口按需，@scaffold/<sys>-web；user-center-web 同构）
 │   │   ├── package.json         # 外购依赖：vue、element-plus、axios、oauth4webapi（零内部包依赖，系统自治）
 │   │   ├── vite.config.ts       # dev proxy：/api → http://<INFRA_HOST>（虚拟机服务，同源化零 CORS）；OIDC 走 VITE_ISSUER
 │   │   ├── tsconfig.json / index.html
@@ -118,16 +107,15 @@ project_ai_v2/
 │   │       ├── router/index.ts
 │   │       ├── views/           # LoginView.vue（跳转授权端点的入口页，凭证表单只在 auth-center）、HomeView.vue
 │   │       ├── lib/
-│   │       │   ├── api/         # request.ts（axios + Result 解包 + 401 跳登录）、hello.ts（→ /api/console/**）
+│   │       │   ├── api/         # request.ts（axios + Result 解包 + 401 跳登录）、<biz>.ts（→ /api/<sys>/**）
 │   │       │   └── auth/        # oauth4webapi 授权码+PKCE 封装、token-memory.ts ⚠️红线 5（各前端自带，不共享）
 │   │       ├── styles/          # tokens.css（设计令牌·跨前端逐字段一致 §13）、base.css、element-override.css
 │   │       ├── stores/          # auth.ts（Pinia，token 内存态 ⚠️红线 5）
-│   │       └── types/           # Result<T> 等契约类型（与 console-api 模块对齐）
-│   ├── portal-web/              # :5174，@scaffold/portal-web（同构，自带 lib/ 不引用他系统）
+│   │       └── types/           # Result<T> 等契约类型（与 <sys>-api 模块对齐）
 │   └── user-center-web/         # :5175，@scaffold/user-center-web（用户管理页 §14，风格 §13）
 │
 ├── nginx/
-│   └── nginx.conf               # :80 唯一入口：SPA fallback（/console、/portal）+ 按路径直连各系统（路由表 §4.2）
+│   └── nginx.conf               # :80 唯一入口：SPA fallback（各系统前端）+ 按路径直连各系统（路由表 §4.2）
 │
 ├── sql/
 │   ├── schema.sql               # scaffold_auth 三张表（§6，UTF8MB4；SAS 两张标准表引用官方 DDL 原文）
@@ -136,7 +124,7 @@ project_ai_v2/
 │   └── seed-user.sql            # 用户中心账号种子（演示口令仅 README 标注）
 │
 ├── scripts/
-│   ├── start-all.ps1            # 启动序（虚拟机内）：中间件+Nginx 常驻→auth-center→console/portal→前端产物发布
+│   ├── start-all.ps1            # 启动序（虚拟机内）：中间件+Nginx 常驻→user-center→auth-center→各业务系统→前端产物发布
 │   ├── stop-all.ps1             # 逆序停止
 │   └── smoke-test.ps1           # 全链路冒烟（§11-2）
 │
@@ -147,23 +135,23 @@ project_ai_v2/
 
 **文件结构约定**：
 - **产物不入库**：`target/`、`dist/`、`node_modules/`、`logs/`、`.env.local` 进 `.gitignore`；仓库只收源码与配置。
-- **命名一致**：`spring.application.name` = Nacos 服务名 = **系统名**（console / portal / auth-center），Nginx 路由表按系统名登记端口；模块名 `xxx-<职责>`；Java 包 `com.scaffold.<sys>.<模块>`（auth-center 单模块为 `com.scaffold.auth`）；前端包 `@scaffold/<name>`。
+- **命名一致**：`spring.application.name` = Nacos 服务名 = **系统名**（user-center / auth-center 等），Nginx 路由表按系统名登记端口；模块名 `xxx-<职责>`；Java 包 `com.scaffold.<sys>.<模块>`（auth-center 单模块为 `com.scaffold.auth`）；前端包 `@scaffold/<name>`。
 - **配置落点唯一**：Java 侧只写 `application.yml`，前端只写 `.env.*` + `vite.config.ts`；密钥/口令零硬编码（§7），演示口令仅 `sql/seed.sql` + README。
 - **结构镜像 + 模块按需**：`backend/*` 彼此同构、`frontend/*` 彼此同构、单系统前后端纵向对齐——复制即扩展（红线 2 的结构兑现）；系统内模块按 §4.4 裁剪，**不得**建无消费方的空壳模块。
 - **分支/提交**：`master`，首个提交在 P0 完成后；单提交粒度可回滚（§8）。
 - **Lint**：ESLint 9 flat config + Prettier 统一放根目录；后端 checkstyle 宽松基线。
 
-**单系统纵向切片模板（以 console 为例，R3 的可复制单元）**：
+**单系统纵向切片模板（R3 的可复制单元，新系统据此扩展）**：
 
 ```
-backend/console/（Maven 聚合）                       frontend/console-web/
+backend/<sys>/（Maven 聚合）                          frontend/<sys>-web/
 ├─ pom.xml（聚合）                                   src/
-├─ console-api/       契约 DTO + 接口定义             ├─ main.ts、App.vue、router/index.ts
-├─ console-common/    族:core·web·datasource      ├─ views/  LoginView.vue(跳转授权入口页), HomeView.vue
-├─ console-framework/ Security(issuer+aud)·MP·Redis   ├─ lib/api/  request.ts, hello.ts
-├─ console-gateway/   Controller+filter(缺令牌过滤)    ├─ lib/auth/ oauth4webapi 封装, token-memory.ts（红线 5）
-├─ console-service/   具体业务（hello）+ mapper/entity  └─ styles/ tokens.css（令牌契约 §13）· element-override.css
-└─ console-server/    启动模块（Application+yml+打包，只装配不写业务）
+├─ <sys>-api/         契约 DTO + 接口定义             ├─ main.ts、App.vue、router/index.ts
+├─ <sys>-common/      族:core·web·datasource      ├─ views/  LoginView.vue(跳转授权入口页), HomeView.vue
+├─ <sys>-framework/   Security(issuer+aud)·MP·Redis   ├─ lib/api/  request.ts, <biz>.ts
+├─ <sys>-gateway/     Controller+filter(缺令牌过滤)    ├─ lib/auth/ oauth4webapi 封装, token-memory.ts（红线 5）
+├─ <sys>-service/     具体业务 + mapper/entity         └─ styles/ tokens.css（令牌契约 §13）· element-override.css
+└─ <sys>-server/      启动模块（Application+yml+打包，只装配不写业务）
 依赖：内部模块 + oauth2-resource-server、nacos-discovery、mybatis-plus   依赖：vue、axios、oauth4webapi、pinia（零内部包依赖）
 ```
 
@@ -171,10 +159,10 @@ backend/console/（Maven 聚合）                       frontend/console-web/
 
 | # | 动作 | 是否碰认证中心 |
 |---|---|---|
-| 1 | 复制 `frontend/console-web` → `xxx-web`，改名改端口（自带 `lib/`，零外部前端依赖） | ❌ |
-| 2 | 复制 `backend/console/` → `backend/xxx/`，改模块名/包名/Nacos 服务名，按需裁剪模块（§4.4） | ❌ |
+| 1 | 复制单系统前端模板 `<sys>-web` → `xxx-web`，改名改端口（自带 `lib/`，零外部前端依赖） | ❌ |
+| 2 | 复制单系统后端模板 `backend/<sys>/` → `backend/xxx/`，改模块名/包名/Nacos 服务名，按需裁剪模块（§4.4） | ❌ |
 | 3 | `oauth2_registered_client` 加 1 条（client_id/redirect_uri/aud/grant types） | ✅ **只加一行数据** |
-| 4 | 申请 1 个新 aud + 1 段错误码（40xxxx/50xxxx 后新段） | ❌ 不碰代码 |
+| 4 | 申请 1 个新 aud + 1 段错误码（60xxxx 后新段，§4.5） | ❌ 不碰代码 |
 | 5 | Nginx 路由表加 1 行 `/api/xxx/**` → `xxx:<port>`（§4.2） | ❌ 不碰认证中心 |
 | 6 | 端口/服务名分配表登记 | — |
 
@@ -186,7 +174,7 @@ backend/console/（Maven 聚合）                       frontend/console-web/
 
 ```mermaid
 flowchart BT
-    subgraph SYS[任一业务系统内部（console / portal 同构；auth-center 单模块除外）]
+    subgraph SYS[任一业务系统内部（各业务系统同构；auth-center 单模块除外）]
         API[xxx-api<br/>契约 DTO + 接口定义]
         SRVX[xxx-server<br/>启动装配：Application/yml/打包]
         GWX[xxx-gateway<br/>接入层：Controller/Filter]
@@ -249,13 +237,13 @@ com.scaffold.<sys>.server/      # 启动模块：XxxApplication + 装配（yml �
 sequenceDiagram
     participant FW as 前端 lib/auth（自带）
     participant A as auth-center
-    participant API as console / portal（资源服务）
+    participant API as 各业务系统（资源服务）
     FW->>A: GET /oauth2/authorize（PKCE S256，经 Nginx）
     A-->>FW: 登录页 → POST /login（BCrypt + Redis 限流）
     A-->>FW: 授权码（绑定 code_challenge）
     FW->>A: POST /oauth2/token（code + code_verifier）
     A-->>FW: AT（JWT 30min）+ RT（8h，轮换）
-    FW->>API: GET /api/console/**（Bearer，经 Nginx 直连）
+    FW->>API: GET /api/<sys>/**（Bearer，经 Nginx 直连）
     API->>API: 前置过滤：有无令牌（无 → 统一 401）
     API->>API: JWKS 本地验签：iss/exp/签名（失败 → 401）
     API->>API: aud 是否含本系统（否 → 403，accessDeniedHandler）
@@ -282,7 +270,7 @@ sequenceDiagram
 | 部署形态 | **全栈虚拟机**：jar / 前端产物发布至虚拟机；`SCAFFOLD_ISSUER=http://<INFRA_HOST>`（Nginx 对外地址），**Nginx 先于后端启动**（arch §3.1） |
 | 敏感项 | 演示口令仅 `sql/seed.sql` + README 标注；源码零硬编码（§7 grep 验查） |
 
-**⑥ 可扩展性落点**：新系统后端接入 = 复制 `backend/console/` 整聚合改名/服务名 + Nginx 路由加一行（§4.6 六步）——**零共享代码使复制零外部牵连**，分层结构与验签链路原样复用（红线 2 的结构兑现）。
+**⑥ 可扩展性落点**：新系统后端接入 = 复制单系统模板整聚合改名/服务名 + Nginx 路由加一行（§4.6 六步）——**零共享代码使复制零外部牵连**，分层结构与验签链路原样复用（红线 2 的结构兑现）。
 
 **⑦ 演进位（只留位、不实现）**：`xxx-service.mq/`（D16 Kafka）；OpenFeign + 熔断（§12）；Nacos Config（§12）；MDC traceId（D15 链路追踪）——演进代码按层落位，**不得**破坏上述分层与依赖方向。
 

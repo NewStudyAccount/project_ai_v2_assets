@@ -19,7 +19,7 @@
 |---|---|
 | 授权码、PKCE S256 校验、token/jwks/discovery 端点、refresh 轮换与重放拒绝、DPoP 校验器 | 登录页 UI + `RemoteUserAuthenticationProvider`（**调用户中心 verify**，§14.4；本地无密码、无 BCrypt）；客户端种子数据；RSA 密钥对首启生成入库；Redis 会话集成；登录限流（Redis 计数）；**L1 自定义 token generator（D10，见下）** |
 
-**认证取数（2026-12-14，D17）**：本系统**不存用户数据**——登录时 `RemoteUserAuthenticationProvider` 经 `RestClient` 调用户中心 `POST /internal/users/verify`（服务间凭证 `X-Internal-Secret`；契约、防枚举与失败语义见 §14.4）；**密码与哈希永不进入本系统**（红线 1）。认证成功后按返回数据装配 claims（`sub`/`name`/`roles`/`perms`——perms 为 API 型权限快照，D18，§14.4）。
+**认证取数（2026-12-14，D17）**：本系统**不存用户数据**——登录时 `RemoteUserAuthenticationProvider` 经 `RestClient` 调用户中心 `POST /internal/users/verify`（服务间凭证 `X-Internal-Secret`；契约、防枚举与失败语义见 §14.4）；**密码与哈希永不进入本系统**（红线 1）。认证成功后按返回数据装配 claims（`sub`/`name`，仅身份——**角色/权限不出用户中心、不进 claims**，D18 二次修订，§14.4）。
 
 **refresh token 策略（D10 定案：L1 扩展点自建）**：
 
@@ -34,13 +34,13 @@
 
 | 层 | 机制 | 落点 |
 |---|---|---|
-| ① 注册时（静态关联） | 新系统在 `oauth2_registered_client` 加一条记录（client_id/redirect_uri 白名单/aud/grant types）；**dev（`:5173`/`:5174`）与生产（`/console`、`/portal`）两套 redirect_uri 同时登记**，精确匹配、无通配 | 种子 `sql/seed.sql`；**零改认证中心代码**（红线 2） |
+| ① 注册时（静态关联） | 新系统在 `oauth2_registered_client` 加一条记录（client_id/redirect_uri 白名单/aud/grant types）；**dev 与生产两套 redirect_uri 同时登记**（各系统按其 dev 端口/生产路径），精确匹配、无通配 | 种子 `sql/seed.sql`；**零改认证中心代码**（红线 2） |
 | ② 登录时（动态授权） | 授权码 + PKCE：前端 `lib/auth` 走 discovery → 登录页（SSO 由认证中心 Session 决定是否免登）→ 换码取 token | 前端只认 `VITE_ISSUER`，不硬编码端点 |
 | ③ 调 API 时（验签关联） | 资源后端 `issuer-uri` 自动发现 JWKS → 本地验签（iss/exp/签名，失败 **401**）+ aud 裁决（不含本系统 aud，**403**） | 后端零手工密钥分发 |
 
 **三通道凭证表**：通道① 浏览器↔认证中心 = Session Cookie（SSO 根基）；通道② 浏览器↔业务后端 = `Authorization: Bearer`（无状态，D 定案否决 Cookie/BFF）；通道③ 机密客户端↔认证中心 = client_secret（本项目仅服务端对端场景预留，SPA 不持有密钥）；**通道④ 认证中心↔用户中心 = `X-Internal-Secret` 服务间凭证**（`/internal/**` 不经 Nginx 暴露；演进 client_credentials JWT，§12）。
 
-**SSO**：同域不同路径部署（`/console`、`/portal` 共享认证中心 Session Cookie）；切换系统时授权请求发现 Session 存活即免登发码。
+**SSO**：同域不同路径部署（各系统前端共享认证中心 Session Cookie）；切换系统时授权请求发现 Session 存活即免登发码。
 
 ## 5. 接口设计（摘要）
 
@@ -51,8 +51,8 @@
 | 1 | `GET /.well-known/openid-configuration`、`/oauth2/jwks` | 公开 | 新增 |
 | 2 | `GET /oauth2/authorize`、`POST /oauth2/token` | PKCE + client 凭证（公开客户端 `none`） | 新增（含 refresh_token 轮换，见 §4.1） |
 | 3 | `POST /login`（自托管登录表单） | 公开（CSRF 保护） | 新增 |
-| 4 | `GET /api/console/**` | Bearer JWT（aud 含 console） | 新增 |
-| 5 | `GET /api/portal/**` | Bearer JWT（aud 含 portal） | 新增 |
+| 4 | `GET /api/user/**` | Bearer JWT（aud 含 user） | 新增 |
+| 5 | `GET /api/<sys>/**`（新系统各登记） | Bearer JWT（aud 含 `<sys>`） | 新增 |
 | 6 | 统一 401/403 响应体 | — | 新增（缺令牌/验签失败 **401**；aud 不匹配 **403**，A9；各系统前置过滤与资源层共用） |
 | 7 | `POST /internal/users/verify`（认证取数，服务间） | `X-Internal-Secret` | 新增（用户中心提供、认证中心消费；契约见 §14.4） |
 
