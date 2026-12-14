@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scaffold 前端风格指南 · §13</title>
+<style>
+:root {
+  --color-primary: #2563EB;
+  --color-primary-hover: #1D4ED8;
+  --color-primary-active: #1E40AF;
+  --color-primary-light-bg: #EFF6FF;
+  --color-success: #16A34A;  --color-success-bg: #DCFCE7;
+  --color-warning: #D97706;  --color-warning-bg: #FEF3C7;
+  --color-danger: #DC2626;   --color-danger-bg: #FEE2E2;
+  --color-info: #0284C7;     --color-info-bg: #E0F2FE;
+  --color-bg-page: #F8FAFC;
+  --color-bg-card: #FFFFFF;
+  --color-border: #E2E8F0;
+  --color-text-primary: #0F172A;
+  --color-text-secondary: #475569;
+  --color-text-muted: #94A3B8;
+  --gray-50: #F8FAFC;  --gray-100: #F1F5F9; --gray-200: #E2E8F0; --gray-300: #CBD5E1;
+  --gray-400: #94A3B8; --gray-500: #64748B; --gray-600: #475569; --gray-700: #334155;
+  --gray-800: #1E293B; --gray-900: #0F172A;
+  --font-ui: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  --font-mono: "JetBrains Mono", Consolas, monospace;
+  --radius-sm: 4px; --radius-md: 8px; --radius-lg: 12px; --radius-full: 999px;
+  --shadow-sm: 0 1px 2px rgba(15,23,42,.06);
+  --shadow-md: 0 4px 12px rgba(15,23,42,.08);
+  --shadow-lg: 0 12px 32px rgba(15,23,42,.12);
+  --dur-fast: 150ms; --dur-slow: 250ms; --ease: cubic-bezier(.4,0,.2,1);
+  --el-color-primary: var(--color-primary);
+  --el-color-primary-light-3: #6692F1;
+  --el-color-primary-light-5: #92B1F5;
+  --el-color-primary-light-7: #CBD8FA;
+  --el-color-primary-light-8: #E2E6FC;
+  --el-color-primary-light-9: #F0F3FE;
+  --el-color-primary-dark-2: #1E4FBC;
+  --el-color-success: var(--color-success);
+  --el-color-warning: var(--color-warning);
+  --el-color-danger: var(--color-danger);
+  --el-color-info: var(--color-info);
+  --el-border-radius-base: 6px;
+  --el-font-size-base: 14px;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: var(--font-ui); font-size: 14px; line-height: 1.5; color: var(--color-text-primary); background: var(--color-bg-page); }
+.page { max-width: 1080px; margin: 0 auto; padding: 32px 24px 64px; }
+.doc-head { padding-bottom: 20px; border-bottom: 1px solid var(--color-border); margin-bottom: 8px; }
+.doc-head h1 { font-size: 24px; font-weight: 500; }
+.doc-head .sub { color: var(--color-text-secondary); font-size: 13px; margin-top: 8px; }
+.doc-head .meta { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.chip { font-size: 12px; padding: 3px 10px; border-radius: var(--radius-full); background: var(--color-primary-light-bg); color: var(--color-primary); }
+.toc { display: flex; gap: 16px; flex-wrap: wrap; padding: 14px 0 6px; position: sticky; top: 0; background: var(--color-bg-page); z-index: 5; }
+.toc a { font-size: 13px; color: var(--color-text-secondary); text-decoration: none; padding: 4px 0; }
+.toc a:hover { color: var(--color-primary); }
+section { margin-top: 36px; }
+h2 { font-size: 20px; font-weight: 500; margin-bottom: 4px; }
+h3 { font-size: 16px; font-weight: 500; margin: 20px 0 10px; }
+.desc { color: var(--color-text-secondary); font-size: 13px; margin-bottom: 14px; }
+.card { background: var(--color-bg-card); border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 16px; }
+.grid { display: grid; gap: 12px; }
+.swatches { display: flex; gap: 10px; flex-wrap: wrap; }
+.sw { width: 96px; }
+.sw .chipbox { height: 48px; border-radius: var(--radius-md); }
+.sw .cap { font-size: 11px; color: var(--color-text-muted); margin-top: 5px; font-family: var(--font-mono); }
+.graybar { display: flex; gap: 4px; flex-wrap: wrap; }
+.graybar .g { width: 84px; }
+.graybar .g .chipbox { height: 34px; border-radius: var(--radius-sm); }
+.graybar .g .cap { font-size: 11px; color: var(--color-text-muted); font-family: var(--font-mono); }
+.typerow { display: flex; gap: 20px; align-items: baseline; flex-wrap: wrap; }
+.typerow .cap { font-size: 11px; color: var(--color-text-muted); font-family: var(--font-mono); }
+.sprow { display: flex; gap: 16px; align-items: flex-end; flex-wrap: wrap; }
+.sprow .cap { font-size: 11px; color: var(--color-text-muted); font-family: var(--font-mono); }
+.radiorow { display: flex; gap: 12px; }
+.radiorow .rbox { width: 64px; height: 44px; border: 1px solid var(--color-text-muted); }
+.shadowrow { display: flex; gap: 16px; flex-wrap: wrap; }
+.shadowrow .sbox { width: 140px; height: 72px; background: var(--color-bg-card); border-radius: var(--radius-md); display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--color-text-secondary); border: 1px solid var(--color-border); }
+pre.code { background: var(--gray-900); color: var(--gray-100); border-radius: var(--radius-md); padding: 14px 16px; font-family: var(--font-mono); font-size: 12px; line-height: 1.7; overflow-x: auto; }
+.mockframe { border: 1px solid var(--color-border); border-radius: var(--radius-lg); overflow: hidden; box-shadow: var(--shadow-md); }
+.screen { background: var(--color-bg-page); display: flex; }
+.side { width: 168px; background: var(--color-bg-card); border-right: 1px solid var(--color-border); padding: 14px 10px; }
+.side .logo { display: flex; align-items: center; gap: 8px; padding: 4px 6px 14px; }
+.side .logo .mark { width: 26px; height: 26px; border-radius: 7px; background: var(--color-primary); }
+.side .logo span { font-size: 14px; font-weight: 500; }
+.navitem { font-size: 13px; color: var(--color-text-secondary); padding: 8px 10px; border-radius: 6px; margin-bottom: 2px; }
+.navitem.active { background: var(--color-primary-light-bg); color: var(--color-primary); }
+.navitem.dim { color: var(--color-text-muted); }
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.topbar { height: 44px; background: var(--color-bg-card); border-bottom: 1px solid var(--color-border); display: flex; align-items: center; justify-content: space-between; padding: 0 16px; }
+.crumb { font-size: 12px; color: var(--color-text-muted); }
+.crumb b { color: var(--color-text-primary); font-weight: 500; }
+.user { display: flex; align-items: center; gap: 6px; }
+.user .avatar { width: 24px; height: 24px; border-radius: 50%; background: var(--color-primary-light-bg); color: var(--color-primary); font-size: 11px; display: flex; align-items: center; justify-content: center; }
+.user span { font-size: 12px; color: var(--color-text-secondary); }
+.content { padding: 14px; display: grid; gap: 12px; }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+.stat { background: var(--color-bg-card); border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 12px; }
+.stat .k { font-size: 11px; color: var(--color-text-muted); }
+.stat .v { font-size: 20px; font-weight: 500; margin-top: 2px; }
+.tablecard { background: var(--color-bg-card); border: 1px solid var(--color-border); border-radius: var(--radius-md); overflow: hidden; }
+.tablehead { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--color-border); }
+.tablehead .t { font-size: 14px; font-weight: 500; }
+table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+th { text-align: left; font-size: 11px; font-weight: 500; color: var(--color-text-secondary); background: var(--gray-50); padding: 9px 14px; }
+td { font-size: 12px; padding: 9px 14px; border-top: 1px solid var(--gray-100); color: var(--color-text-secondary); }
+td.strong { color: var(--color-text-primary); }
+tr.hoverrow { background: var(--color-primary-light-bg); }
+.pill { font-size: 11px; padding: 2px 9px; border-radius: var(--radius-full); }
+.pill.ok { background: var(--color-success-bg); color: var(--color-success); }
+.pill.warn { background: var(--color-warning-bg); color: var(--color-warning); }
+.pill.bad { background: var(--color-danger-bg); color: var(--color-danger); }
+.pager { display: flex; justify-content: flex-end; gap: 5px; padding: 10px 14px; }
+.pager span { font-size: 11px; padding: 4px 10px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); color: var(--color-text-secondary); }
+.pager span.cur { background: var(--color-primary); border-color: var(--color-primary); color: #fff; }
+.btn { display: inline-block; font-size: 13px; border-radius: 6px; padding: 8px 18px; cursor: default; transition: background var(--dur-fast) var(--ease); }
+.btn.primary { background: var(--color-primary); color: #fff; }
+.btn.primary:hover { background: var(--color-primary-hover); }
+.btn.ghost { border: 1px solid var(--color-border); color: var(--color-text-secondary); background: var(--color-bg-card); }
+.btn.text { color: var(--color-primary); padding: 8px 10px; }
+.btn.lg { padding: 10px 22px; }
+.btn.disabled { background: var(--gray-100); color: var(--color-text-muted); }
+.portal-top { height: 56px; background: var(--color-bg-card); border-bottom: 1px solid var(--color-border); display: flex; align-items: center; justify-content: space-between; padding: 0 20px; }
+.portal-nav { display: flex; align-items: center; gap: 22px; }
+.pnav { font-size: 13px; color: var(--color-text-secondary); }
+.pnav.active { color: var(--color-primary); }
+.hero { background: var(--color-bg-card); padding: 40px 24px 34px; text-align: center; border-bottom: 1px solid var(--color-border); }
+.hero .badge { display: inline-block; background: var(--color-primary-light-bg); color: var(--color-primary); font-size: 12px; padding: 4px 14px; border-radius: var(--radius-full); margin-bottom: 14px; }
+.hero h2 { font-size: 28px; line-height: 1.3; }
+.hero p { font-size: 14px; color: var(--color-text-secondary); max-width: 460px; margin: 12px auto 20px; line-height: 1.7; }
+.hero .cta { display: flex; gap: 12px; justify-content: center; }
+.featwrap { background: var(--color-bg-page); padding: 22px 24px; }
+.feats { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 14px; }
+.feat { background: var(--color-bg-card); border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 18px; }
+.feat .ic { width: 34px; height: 34px; border-radius: var(--radius-md); display: flex; align-items: center; justify-content: center; }
+.feat .ic i { width: 14px; height: 14px; border-radius: var(--radius-sm); display: block; }
+.feat .ft { font-size: 14px; font-weight: 500; margin-top: 12px; }
+.feat .fd { font-size: 12px; color: var(--color-text-secondary); margin-top: 6px; line-height: 1.7; }
+.footer { background: var(--color-bg-card); border-top: 1px solid var(--color-border); padding: 13px 24px; display: flex; justify-content: space-between; font-size: 11px; color: var(--color-text-muted); }
+.formrow { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.formrow label { width: 96px; text-align: right; font-size: 13px; color: var(--color-text-secondary); }
+.input { flex: 1; border: 1px solid var(--color-border); border-radius: 6px; padding: 8px 11px; font-size: 13px; background: var(--color-bg-card); color: var(--color-text-primary); }
+.input.err { border-color: var(--color-danger); }
+.errtip { font-size: 12px; color: var(--color-danger); margin: -4px 0 10px 108px; }
+.bar { padding: 10px 12px; border-radius: var(--radius-sm); font-size: 13px; border-left: 3px solid; margin-bottom: 8px; }
+.bar.info { background: var(--color-info-bg); border-color: var(--color-info); color: var(--color-info); }
+.bar.err { background: var(--color-danger-bg); border-color: var(--color-danger); color: var(--color-danger); }
+.empty { border: 1px dashed var(--gray-300); border-radius: var(--radius-md); padding: 18px; text-align: center; }
+.empty .ic { width: 30px; height: 30px; border-radius: var(--radius-md); background: var(--gray-100); margin: 0 auto; }
+.empty .t { font-size: 13px; color: var(--color-text-secondary); margin-top: 8px; }
+.empty .d { font-size: 12px; color: var(--color-text-muted); margin-top: 2px; }
+.loginwrap { background: var(--color-bg-page); border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 26px 18px; display: flex; justify-content: center; }
+.logincard { width: 100%; max-width: 260px; background: var(--color-bg-card); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 24px 20px; text-align: center; box-shadow: var(--shadow-md); }
+.logincard .mark { width: 42px; height: 42px; border-radius: 10px; background: var(--color-primary); margin: 0 auto; }
+.logincard .sys { font-size: 16px; font-weight: 500; margin-top: 13px; }
+.logincard .tip { font-size: 12px; color: var(--color-text-muted); margin-top: 7px; line-height: 1.7; }
+.logincard .loginbtn { background: var(--color-primary); color: #fff; font-size: 14px; padding: 10px 0; border-radius: 6px; margin-top: 16px; letter-spacing: 4px; }
+.logincard .agree { font-size: 11px; color: var(--color-text-muted); margin-top: 11px; }
+.cols2 { display: grid; grid-template-columns: minmax(0,1.35fr) minmax(0,1fr); gap: 14px; }
+.note { margin-top: 48px; padding: 18px 20px; background: var(--color-primary-light-bg); border-radius: var(--radius-md); font-size: 13px; color: var(--color-primary-active); line-height: 1.8; }
+@media (max-width: 768px) {
+  .stats { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .feats, .cols2 { grid-template-columns: 1fr; }
+  .side { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="doc-head">
+    <h1>Scaffold 前端风格指南</h1>
+    <div class="sub">设计定稿 §13 的可执行对照页 · console / portal 共用令牌，布局各异 · 与 tokens.css / element-override.css 逐字段同源</div>
+    <div class="meta">
+      <span class="chip">基调：现代简洁 · 亮色</span>
+      <span class="chip">主色 #2563EB</span>
+      <span class="chip">组件库：Element Plus</span>
+      <span class="chip">正文 14px / 4px 网格</span>
+      <span class="chip">定案 2026-12-14</span>
+    </div>
+    <div class="toc">
+      <a href="#tokens">1 设计令牌</a>
+      <a href="#console">2 console 管理端</a>
+      <a href="#portal">3 portal 门户端</a>
+      <a href="#components">4 组件基线与登录页</a>
+      <a href="#elmap">5 Element Plus 映射</a>
+    </div>
+  </div>
+
+  <section id="tokens">
+    <h2>1 · 设计令牌</h2>
+    <div class="desc">以下取值即 <code style="font-family:var(--font-mono);font-size:12px">src/styles/tokens.css</code> 的契约值，两前端逐字段一致、实现自带；页面/组件内禁止散写色值。</div>
+
+    <h3>主色系统</h3>
+    <div class="card">
+      <div class="swatches">
+        <div class="sw"><div class="chipbox" style="background:var(--color-primary)"></div><div class="cap">primary<br>#2563EB</div></div>
+        <div class="sw"><div class="chipbox" style="background:var(--color-primary-hover)"></div><div class="cap">hover<br>#1D4ED8</div></div>
+        <div class="sw"><div class="chipbox" style="background:var(--color-primary-active)"></div><div class="cap">active<br>#1E40AF</div></div>
+        <div class="sw"><div class="chipbox" style="background:var(--color-primary-light-bg);border:1px solid var(--color-border)"></div><div class="cap">light-bg<br>#EFF6FF</div></div>
+      </div>
+    </div>
+
+    <h3>语义色与语义浅底（状态胶囊 / 反馈条）</h3>
+    <div class="card">
+      <div class="swatches">
+        <div class="sw"><div class="chipbox" style="background:var(--color-success)"></div><div class="cap">success<br>#16A34A</div></div>
+        <div class="sw"><div class="chipbox" style="background:var(--color-success-bg);border:1px solid var(--color-border)"></div><div class="cap">success-bg<br>#DCFCE7</div></div>
+        <div class="sw"><div class="chipbox" style="background:var(--color-warning)"></div><div class="cap">warning<br>#D97706</div></div>
+        <div class="sw"><div class="chipbox" style="background:var(--color-warning-bg);border:1px solid var(--color-border)"></div><div class="cap">warning-bg<br>#FEF3C7</div></div>
+        <div class="sw"><div class="chipbox" style="background:var(--color-danger)"></div><div class="cap">danger<br>#DC2626</div></div>
+        <div class="sw"><div class="chipbox" style="background:var(--color-danger-bg);border:1px solid var(--color-border)"></div><div class="cap">danger-bg<br>#FEE2E2</div></div>
+        <div class="sw"><div class="chipbox" style="background:var(--color-info)"></div><div class="cap">info<br>#0284C7</div></div>
+        <div class="sw"><div class="chipbox" style="background:var(--color-info-bg);border:1px solid var(--color-border)"></div><div class="cap">info-bg<br>#E0F2FE</div></div>
+      </div>
+    </div>
+
+    <h3>灰阶（Slate 10 档）与文本 / 背景</h3>
+    <div class="card">
+      <div class="graybar">
+        <div class="g"><div class="chipbox" style="background:var(--gray-50);border:1px solid var(--color-border)"></div><div class="cap">50 #F8FAFC</div></div>
+        <div class="g"><div class="chipbox" style="background:var(--gray-100)"></div><div class="cap">100 #F1F5F9</div></div>
+        <div class="g"><div class="chipbox" style="background:var(--gray-200)"></div><div class="cap">200 #E2E8F0</div></div>
+        <div class="g"><div class="chipbox" style="background:var(--gray-300)"></div><div class="cap">300 #CBD5E1</div></div>
+        <div class="g"><div class="chipbox" style="background:var(--gray-400)"></div><div class="cap">400 #94A3B8</div></div>
+        <div class="g"><div class="chipbox" style="background:var(--gray-500)"></div><div class="cap">500 #64748B</div></div>
+        <div class="g"><div class="chipbox" style="background:var(--gray-600)"></div><div class="cap">600 #475569</div></div>
+        <div class="g"><div class="chipbox" style="background:var(--gray-700)"></div><div class="cap">700 #334155</div></div>
+        <div class="g"><div class="chipbox" style="background:var(--gray-800)"></div><div class="cap">800 #1E293B</div></div>
+        <div class="g"><div class="chipbox" style="background:var(--gray-900)"></div><div class="cap">900 #0F172A</div></div>
+      </div>
+      <div class="desc" style="margin:12px 0 0">文本 primary #0F172A · secondary #475569 · muted #94A3B8 ｜ 页面底 #F8FAFC · 卡片 #FFFFFF · 描边 #E2E8F0 ｜ 字体 UI -apple-system / "Segoe UI" / "Microsoft YaHei"，代码 JetBrains Mono / Consolas</div>
+    </div>
+
+    <h3>字号阶梯（正文 14px，行高 1.5）</h3>
+    <div class="card">
+      <div class="typerow">
+        <div><div style="font-size:12px">Aa 设计</div><div class="cap">12 辅助</div></div>
+        <div><div style="font-size:13px">Aa 设计</div><div class="cap">13 表格/次要</div></div>
+        <div><div style="font-size:14px">Aa 设计</div><div class="cap">14 正文</div></div>
+        <div><div style="font-size:16px">Aa 设计</div><div class="cap">16 小标题</div></div>
+        <div><div style="font-size:20px">Aa 设计</div><div class="cap">20 卡片数值</div></div>
+        <div><div style="font-size:24px">Aa 设计</div><div class="cap">24 页标题</div></div>
+        <div><div style="font-size:30px">Aa 设计</div><div class="cap">30 hero</div></div>
+      </div>
+    </div>
+
+    <h3>间距 · 圆角 · 阴影 · 动效</h3>
+    <div class="card">
+      <div class="sprow">
+        <div><div style="width:26px;height:4px;background:var(--color-primary);border-radius:2px"></div><div class="cap">4</div></div>
+        <div><div style="width:26px;height:8px;background:var(--color-primary);border-radius:2px"></div><div class="cap">8</div></div>
+        <div><div style="width:26px;height:12px;background:var(--color-primary);border-radius:2px"></div><div class="cap">12</div></div>
+        <div><div style="width:26px;height:16px;background:var(--color-primary);border-radius:2px"></div><div class="cap">16</div></div>
+        <div><div style="width:26px;height:24px;background:var(--color-primary);border-radius:2px"></div><div class="cap">24</div></div>
+        <div><div style="width:26px;height:32px;background:var(--color-primary);border-radius:2px"></div><div class="cap">32</div></div>
+        <div><div style="width:26px;height:48px;background:var(--color-primary);border-radius:2px"></div><div class="cap">48</div></div>
+        <div class="radiorow" style="margin-left:8px">
+          <div><div class="rbox" style="border-radius:var(--radius-sm)"></div><div class="cap">r4</div></div>
+          <div><div class="rbox" style="border-radius:var(--radius-md)"></div><div class="cap">r8</div></div>
+          <div><div class="rbox" style="border-radius:var(--radius-lg)"></div><div class="cap">r12</div></div>
+        </div>
+      </div>
+      <div class="shadowrow" style="margin-top:14px">
+        <div class="sbox" style="box-shadow:var(--shadow-sm)">shadow-sm</div>
+        <div class="sbox" style="box-shadow:var(--shadow-md)">shadow-md</div>
+        <div class="sbox" style="box-shadow:var(--shadow-lg)">shadow-lg</div>
+      </div>
+      <div class="desc" style="margin:12px 0 0">阴影 sm 0 1 2 rgba(15,23,42,.06) ｜ md 0 4 12 rgba(15,23,42,.08) ｜ lg 0 12 32 rgba(15,23,42,.12) ｜ 动效 150/250ms cubic-bezier(.4,0,.2,1)，只动 opacity/transform ｜ 断点 640 / 768 / 1024 / 1280</div>
+    </div>
+  </section>
+
+  <section id="console">
+    <h2>2 · console 管理端</h2>
+    <div class="desc">三段式：侧边栏 240px（折叠 64px）+ 顶栏 48px + 内容区（内边距 24px、卡片承载）。信息密度优先，表格是主角。</div>
+    <div class="mockframe">
+      <div class="screen">
+        <div class="side">
+          <div class="logo"><div class="mark"></div><span>Scaffold</span></div>
+          <div class="navitem active">工作台</div>
+          <div class="navitem">用户管理</div>
+          <div class="navitem">客户端注册</div>
+          <div class="navitem">系统设置</div>
+          <div class="navitem dim">操作日志</div>
+        </div>
+        <div class="main">
+          <div class="topbar">
+            <div class="crumb">首页 / <b>工作台</b></div>
+            <div class="user"><div class="avatar">管</div><span>admin</span></div>
+          </div>
+          <div class="content">
+            <div class="stats">
+              <div class="stat"><div class="k">用户总数</div><div class="v">128</div></div>
+              <div class="stat"><div class="k">接入系统</div><div class="v">3</div></div>
+              <div class="stat"><div class="k">今日登录</div><div class="v" style="color:var(--color-success)">46</div></div>
+              <div class="stat"><div class="k">异常告警</div><div class="v" style="color:var(--color-danger)">2</div></div>
+            </div>
+            <div class="tablecard">
+              <div class="tablehead">
+                <span class="t">最近访问</span>
+                <div style="display:flex;gap:8px">
+                  <span class="btn primary" style="padding:6px 14px;font-size:12px">新增</span>
+                  <span class="btn ghost" style="padding:6px 14px;font-size:12px">导出</span>
+                </div>
+              </div>
+              <table>
+                <tr><th>用户名</th><th>来源系统</th><th>时间</th><th>状态</th></tr>
+                <tr><td class="strong">admin</td><td>console</td><td>12-14 16:20</td><td><span class="pill ok">成功</span></td></tr>
+                <tr class="hoverrow"><td class="strong">guest</td><td>portal</td><td>12-14 16:12</td><td><span class="pill warn">待复核</span></td></tr>
+                <tr><td class="strong">ops01</td><td>console</td><td>12-14 15:58</td><td><span class="pill bad">失败</span></td></tr>
+              </table>
+              <div class="pager"><span>上一页</span><span class="cur">1</span><span>2</span><span>下一页</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="portal">
+    <h2>3 · portal 门户端</h2>
+    <div class="desc">顶栏 64px + hero（大留白、单主色点缀）+ 功能卡片栅格 + 细页脚；内容最大宽 1200px 居中。</div>
+    <div class="mockframe">
+      <div class="portal-top">
+        <div class="portal-nav">
+          <div style="display:flex;align-items:center;gap:8px">
+            <div class="logincard-mark" style="width:28px;height:28px;border-radius:8px;background:var(--color-primary)"></div>
+            <span style="font-size:16px;font-weight:500">Portal</span>
+          </div>
+          <span class="pnav active">首页</span>
+          <span class="pnav">产品</span>
+          <span class="pnav">文档</span>
+          <span class="pnav">关于</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:12px">
+          <span class="pnav">控制台</span>
+          <span class="btn primary" style="padding:8px 18px;font-size:12px">登录</span>
+        </div>
+      </div>
+      <div class="hero">
+        <div class="badge">统一认证 · 多系统接入</div>
+        <h2>一套账号，畅行所有系统</h2>
+        <p>基于 OIDC 授权码 + PKCE 的统一认证脚手架，新系统复制模板即可接入，登录状态全域共享。</p>
+        <div class="cta">
+          <span class="btn primary lg">立即体验</span>
+          <span class="btn ghost lg">查看文档</span>
+        </div>
+      </div>
+      <div class="featwrap">
+        <div class="feats">
+          <div class="feat">
+            <div class="ic" style="background:var(--color-primary-light-bg)"><i style="background:var(--color-primary)"></i></div>
+            <div class="ft">单点登录</div>
+            <div class="fd">Session 共享，切换系统免重复登录。</div>
+          </div>
+          <div class="feat">
+            <div class="ic" style="background:var(--color-success-bg)"><i style="background:var(--color-success)"></i></div>
+            <div class="ft">令牌安全</div>
+            <div class="fd">RS256 + JWKS 本地验签，refresh 轮换。</div>
+          </div>
+          <div class="feat">
+            <div class="ic" style="background:var(--color-warning-bg)"><i style="background:var(--color-warning)"></i></div>
+            <div class="ft">复制即接入</div>
+            <div class="fd">六步接入零改认证中心，契约统一。</div>
+          </div>
+        </div>
+      </div>
+      <div class="footer"><span>Scaffold Auth · 前后端分离脚手架</span><span>文档 ｜ 状态 ｜ GitHub</span></div>
+    </div>
+  </section>
+
+  <section id="components">
+    <h2>4 · 组件基线与登录入口页</h2>
+    <div class="desc">按钮 / 表单 / 反馈 / 空状态的规格实况；右侧 LoginView 仅是跳转授权端点的入口页，凭证表单在 auth-center（同款令牌，视觉无断层）。</div>
+    <div class="cols2">
+      <div class="grid">
+        <div class="card">
+          <div class="cap" style="font-size:11px;color:var(--color-text-muted);margin-bottom:10px">按钮</div>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <span class="btn primary">主按钮</span>
+            <span class="btn primary" style="background:var(--color-primary-hover)">hover</span>
+            <span class="btn ghost">次按钮</span>
+            <span class="btn text">文字按钮</span>
+            <span class="btn primary lg">页面主操作 h36</span>
+            <span class="btn disabled">禁用</span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="cap" style="font-size:11px;color:var(--color-text-muted);margin-bottom:10px">表单（label 左置 96px，输入 h32）</div>
+          <div class="formrow"><label>用户名</label><div class="input">admin</div></div>
+          <div class="formrow"><label>邮箱</label><div class="input err">ops@</div></div>
+          <div class="errtip">邮箱格式不正确，请检查后重试</div>
+        </div>
+        <div class="card">
+          <div class="cap" style="font-size:11px;color:var(--color-text-muted);margin-bottom:10px">反馈与空状态</div>
+          <div class="bar info">已复制接入配置，可粘贴到 nginx.conf</div>
+          <div class="bar err">令牌校验失败：aud 不含本系统，请重新登录</div>
+          <div class="empty">
+            <div class="ic"></div>
+            <div class="t">暂无数据</div>
+            <div class="d">创建第一条记录后将展示在这里</div>
+          </div>
+        </div>
+      </div>
+      <div class="loginwrap">
+        <div class="logincard">
+          <div class="mark"></div>
+          <div class="sys">Scaffold Console</div>
+          <div class="tip">统一认证中心托管登录页<br>本页仅作跳转入口</div>
+          <div class="loginbtn">登 录</div>
+          <div class="agree">登录即代表同意服务条款</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="elmap">
+    <h2>5 · Element Plus 主题映射（element-override.css 同源）</h2>
+    <div class="desc">组件库只做行为，视觉由自有令牌裁决；以下是拷贝即用的覆盖片段。</div>
+    <pre class="code">:root {
+  --el-color-primary: var(--color-primary);
+  --el-color-primary-light-3: #6692F1;   /* 30% 白混合 */
+  --el-color-primary-light-5: #92B1F5;   /* 50% */
+  --el-color-primary-light-7: #CBD8FA;   /* 70% */
+  --el-color-primary-light-8: #E2E6FC;   /* 80% */
+  --el-color-primary-light-9: #F0F3FE;   /* 90% */
+  --el-color-primary-dark-2:  #1E4FBC;   /* 20% 黑混合 */
+  --el-color-success: var(--color-success);
+  --el-color-warning: var(--color-warning);
+  --el-color-danger:  var(--color-danger);
+  --el-color-info:    var(--color-info);
+  --el-border-radius-base: 6px;
+  --el-font-size-base: 14px;
+}
+/* 暗色预留（本期不实现）：[data-theme="dark"] { ... } */</pre>
+  </section>
+
+  <div class="note">
+    <b>契约口径（§13.7）</b>：本页与 <code style="font-family:var(--font-mono)">tokens.css</code> / <code style="font-family:var(--font-mono)">element-override.css</code> 逐字段一致，是设计令牌的"活文档"。改令牌 = 契约变更，console / portal 同步修改；页面与组件内禁止散写色值与魔法间距（S4 review 检查项）。暗色主题仅保留 <code style="font-family:var(--font-mono)">[data-theme="dark"]</code> 占位，本期不实现。
+  </div>
+
+</div>
+</body>
+</html>

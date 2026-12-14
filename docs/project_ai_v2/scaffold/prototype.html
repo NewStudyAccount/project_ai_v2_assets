@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scaffold 可点击原型 · 用户中心（含接口轨迹）</title>
+<style>
+:root {
+  --color-primary: #2563EB; --color-primary-hover: #1D4ED8; --color-primary-light-bg: #EFF6FF;
+  --color-success: #16A34A; --color-success-bg: #DCFCE7;
+  --color-warning: #D97706; --color-warning-bg: #FEF3C7;
+  --color-danger: #DC2626;  --color-danger-bg: #FEE2E2;
+  --color-info: #0284C7;    --color-info-bg: #E0F2FE;
+  --color-bg-page: #F8FAFC; --color-bg-card: #FFFFFF; --color-border: #E2E8F0;
+  --color-text-primary: #0F172A; --color-text-secondary: #475569; --color-text-muted: #94A3B8;
+  --gray-50: #F8FAFC; --gray-100: #F1F5F9; --gray-200: #E2E8F0; --gray-300: #CBD5E1;
+  --font-ui: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  --font-mono: "JetBrains Mono", Consolas, monospace;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: var(--font-ui); font-size: 14px; color: var(--color-text-primary); background: var(--color-bg-page); }
+.head { display: flex; align-items: center; justify-content: space-between; padding: 14px 22px; background: var(--color-bg-card); border-bottom: 1px solid var(--color-border); }
+.head h1 { font-size: 18px; font-weight: 500; }
+.head .sub { font-size: 12px; color: var(--color-text-muted); margin-top: 3px; }
+.tabs { display: flex; gap: 8px; }
+.tab { font-size: 13px; padding: 7px 16px; border: 1px solid var(--color-border); border-radius: 6px; cursor: pointer; color: var(--color-text-secondary); background: var(--color-bg-card); }
+.tab.active { background: var(--color-primary); border-color: var(--color-primary); color: #fff; }
+.layout { display: flex; gap: 16px; padding: 16px 22px 32px; align-items: flex-start; }
+.stage { flex: 1; min-width: 0; }
+.frame { background: var(--color-bg-card); border: 1px solid var(--color-border); border-radius: 12px; overflow: hidden; box-shadow: 0 4px 12px rgba(15,23,42,.08); }
+.framebar { height: 36px; background: var(--gray-100); border-bottom: 1px solid var(--color-border); display: flex; align-items: center; gap: 6px; padding: 0 12px; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--gray-300); }
+.url { flex: 1; max-width: 420px; background: var(--color-bg-card); border: 1px solid var(--color-border); border-radius: 6px; font-size: 11px; color: var(--color-text-muted); padding: 3px 10px; font-family: var(--font-mono); }
+.view { display: none; }
+.view.on { display: block; }
+.apipanel { width: 320px; flex-shrink: 0; background: var(--color-bg-card); border: 1px solid var(--color-border); border-radius: 12px; padding: 14px; position: sticky; top: 16px; max-height: calc(100vh - 120px); overflow-y: auto; }
+.apipanel h2 { font-size: 14px; font-weight: 500; }
+.apipanel .hint { font-size: 11px; color: var(--color-text-muted); margin: 4px 0 12px; line-height: 1.6; }
+.step { border-left: 3px solid var(--color-primary); background: var(--gray-50); border-radius: 0 8px 8px 0; padding: 9px 11px; margin-bottom: 8px; }
+.step .op { font-size: 12px; font-weight: 500; }
+.step .num { display: inline-block; background: var(--color-primary); color: #fff; font-size: 10px; border-radius: 999px; padding: 1px 7px; margin-right: 6px; }
+.api { display: flex; align-items: center; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.m { font-family: var(--font-mono); font-size: 10px; padding: 1px 6px; border-radius: 4px; font-weight: 500; }
+.m.get { background: var(--color-info-bg); color: var(--color-info); }
+.m.post { background: var(--color-success-bg); color: var(--color-success); }
+.m.put, .m.patch { background: var(--color-warning-bg); color: var(--color-warning); }
+.m.del { background: var(--color-danger-bg); color: var(--color-danger); }
+.path { font-family: var(--font-mono); font-size: 11px; color: var(--color-text-primary); }
+.perm { font-size: 10px; background: var(--color-primary-light-bg); color: var(--color-primary); border-radius: 999px; padding: 1px 7px; }
+.sys { font-size: 10px; color: var(--color-text-muted); }
+.clearbtn { width: 100%; margin-top: 10px; font-size: 12px; padding: 7px 0; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-bg-card); color: var(--color-text-secondary); cursor: pointer; }
+.btn { display: inline-block; font-size: 13px; border-radius: 6px; padding: 8px 18px; cursor: pointer; border: none; font-family: var(--font-ui); }
+.btn.primary { background: var(--color-primary); color: #fff; }
+.btn.primary:hover { background: var(--color-primary-hover); }
+.btn.ghost { border: 1px solid var(--color-border); color: var(--color-text-secondary); background: var(--color-bg-card); }
+.btn.sm { padding: 5px 12px; font-size: 12px; }
+.btn.text { color: var(--color-primary); background: none; padding: 5px 8px; }
+.btn.dangertext { color: var(--color-danger); background: none; padding: 5px 8px; }
+.loginwrap { display: flex; justify-content: center; padding: 64px 20px; background: var(--color-bg-page); min-height: 480px; }
+.logincard { width: 320px; background: var(--color-bg-card); border: 1px solid var(--color-border); border-radius: 12px; padding: 30px 26px; text-align: center; box-shadow: 0 4px 12px rgba(15,23,42,.08); }
+.mark { width: 46px; height: 46px; border-radius: 11px; background: var(--color-primary); margin: 0 auto; }
+.logincard .sys { font-size: 17px; font-weight: 500; margin-top: 14px; color: var(--color-text-primary); }
+.logincard .tip { font-size: 12px; color: var(--color-text-muted); margin-top: 8px; line-height: 1.7; }
+.loginbtn { background: var(--color-primary); color: #fff; font-size: 14px; padding: 11px 0; border-radius: 6px; margin-top: 18px; cursor: pointer; letter-spacing: 6px; }
+.form { text-align: left; margin-top: 16px; }
+.field { margin-bottom: 12px; }
+.field label { display: block; font-size: 12px; color: var(--color-text-secondary); margin-bottom: 5px; }
+.input { width: 100%; border: 1px solid var(--color-border); border-radius: 6px; padding: 9px 11px; font-size: 13px; font-family: var(--font-ui); }
+.errbar { background: var(--color-danger-bg); color: var(--color-danger); font-size: 12px; padding: 8px 10px; border-radius: 6px; margin-bottom: 12px; display: none; }
+.admin { display: flex; min-height: 560px; }
+.side { width: 180px; background: var(--color-bg-card); border-right: 1px solid var(--color-border); padding: 14px 10px; }
+.side .logo { display: flex; align-items: center; gap: 8px; padding: 4px 6px 14px; }
+.side .logo .mk { width: 26px; height: 26px; border-radius: 7px; background: var(--color-primary); }
+.side .logo span { font-size: 14px; font-weight: 500; }
+.navitem { font-size: 13px; color: var(--color-text-secondary); padding: 9px 12px; border-radius: 6px; margin-bottom: 2px; cursor: pointer; }
+.navitem:hover { background: var(--gray-50); }
+.navitem.active { background: var(--color-primary-light-bg); color: var(--color-primary); }
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.topbar { height: 46px; background: var(--color-bg-card); border-bottom: 1px solid var(--color-border); display: flex; align-items: center; justify-content: space-between; padding: 0 16px; }
+.crumb { font-size: 12px; color: var(--color-text-muted); }
+.crumb b { color: var(--color-text-primary); font-weight: 500; }
+.userbox { display: flex; align-items: center; gap: 6px; }
+.avatar { width: 24px; height: 24px; border-radius: 50%; background: var(--color-primary-light-bg); color: var(--color-primary); font-size: 11px; display: flex; align-items: center; justify-content: center; }
+.content { padding: 16px; }
+.page { display: none; }
+.page.on { display: block; }
+.toolbar { display: flex; gap: 8px; margin-bottom: 12px; align-items: center; }
+.toolbar .input { width: 220px; padding: 7px 10px; font-size: 12px; }
+.tablecard { background: var(--color-bg-card); border: 1px solid var(--color-border); border-radius: 8px; overflow: hidden; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-size: 12px; font-weight: 500; color: var(--color-text-secondary); background: var(--gray-50); padding: 10px 14px; }
+td { font-size: 13px; padding: 10px 14px; border-top: 1px solid var(--gray-100); color: var(--color-text-secondary); }
+td.strong { color: var(--color-text-primary); }
+.pill { font-size: 11px; padding: 2px 9px; border-radius: 999px; }
+.pill.ok { background: var(--color-success-bg); color: var(--color-success); }
+.pill.off { background: var(--gray-100); color: var(--color-text-muted); }
+.tag { display: inline-block; font-size: 11px; background: var(--color-primary-light-bg); color: var(--color-primary); border-radius: 4px; padding: 2px 8px; margin: 1px 3px 1px 0; }
+.dialogmask { display: none; position: absolute; inset: 0; background: rgba(15,23,42,.45); z-index: 30; }
+.dialogmask.on { display: flex; align-items: center; justify-content: center; }
+.dialog { width: 420px; background: var(--color-bg-card); border-radius: 12px; padding: 20px 22px; }
+.dialog h3 { font-size: 15px; font-weight: 500; margin-bottom: 14px; }
+.dialog .row { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; }
+.checkgroup { display: flex; flex-wrap: wrap; gap: 8px; }
+.chk { display: flex; align-items: center; gap: 6px; border: 1px solid var(--color-border); border-radius: 6px; padding: 7px 12px; font-size: 12px; cursor: pointer; }
+.chk.on { border-color: var(--color-primary); background: var(--color-primary-light-bg); color: var(--color-primary); }
+.pertree { font-size: 13px; line-height: 2; }
+.pertree .lv2 { padding-left: 22px; }
+.pertree .lv3 { padding-left: 46px; }
+.erwrap { padding: 20px 22px; }
+.erdomain { margin-bottom: 28px; }
+.erdomain h2 { font-size: 16px; font-weight: 500; margin-bottom: 4px; }
+.erdomain .d { font-size: 12px; color: var(--color-text-muted); margin-bottom: 12px; }
+.ertables { display: flex; gap: 14px; flex-wrap: wrap; }
+.ertable { width: 250px; border: 1px solid var(--color-border); border-radius: 8px; overflow: hidden; }
+.ertable .tname { background: var(--color-primary); color: #fff; font-size: 12px; font-weight: 500; padding: 7px 12px; font-family: var(--font-mono); }
+.ertable.gray .tname { background: var(--color-text-secondary); }
+.ertable ul { list-style: none; padding: 8px 12px; }
+.ertable li { font-size: 11px; font-family: var(--font-mono); color: var(--color-text-secondary); padding: 2px 0; display: flex; justify-content: space-between; gap: 8px; }
+.ertable li .k { color: var(--color-text-muted); }
+.errels { margin-top: 12px; }
+.errels .rel { font-size: 12px; color: var(--color-text-secondary); padding: 5px 0; border-bottom: 1px dashed var(--color-border); }
+.errels .rel code { font-family: var(--font-mono); font-size: 11px; background: var(--gray-50); padding: 1px 6px; border-radius: 4px; }
+@media (max-width: 1100px) { .apipanel { display: none; } }
+</style>
+</head>
+<body>
+
+<div class="head">
+  <div>
+    <h1>Scaffold 可点击原型 · 用户中心管理端</h1>
+    <div class="sub">点击任意操作 → 右侧接口栏逐步记录该操作使用的接口（§16 契约）；视觉令牌同 §13</div>
+  </div>
+  <div class="tabs">
+    <div class="tab active" id="tab-proto" onclick="switchTab('proto')">交互原型</div>
+    <div class="tab" id="tab-er" onclick="switchTab('er')">数据库 ER 图</div>
+  </div>
+</div>
+
+<div class="layout" id="wrap-proto">
+  <div class="stage">
+    <div class="frame">
+      <div class="framebar">
+        <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+        <div class="url" id="url">http://localhost:5175/#/login-entry</div>
+      </div>
+
+      <div class="view on" id="v-entry">
+        <div class="loginwrap">
+          <div class="logincard">
+            <div class="mark"></div>
+            <div class="sys">用户中心 · User Center</div>
+            <div class="tip">统一认证中心托管登录页<br>本页仅作跳转入口（LoginView）</div>
+            <div class="loginbtn" data-step="点击「登 录」跳转授权端点" data-api="GET|/oauth2/authorize|PKCE S256|auth-center;GET|/login|登录页 HTML|auth-center" data-go="v-login" data-url="http://localhost:9000/login">登 录</div>
+            <div class="tip" style="margin-top:12px">登录即代表同意服务条款</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="view" id="v-login">
+        <div class="loginwrap">
+          <div class="logincard">
+            <div class="mark"></div>
+            <div class="sys">Scaffold 统一认证</div>
+            <div class="tip">auth-center 自托管登录页（static/login.html）</div>
+            <div class="errbar" id="loginerr">用户名或密码错误（防账号枚举：不存在/密码错/停用统一提示）</div>
+            <div class="form">
+              <div class="field"><label>用户名</label><input class="input" value="admin"></div>
+              <div class="field"><label>密码</label><input class="input" type="password" value="admin123"></div>
+            </div>
+            <div class="loginbtn" data-step="提交登录表单（服务间校验凭证）" data-api="POST|/login|表单+Redis 限流|auth-center;POST|/internal/users/verify|BCrypt 唯一比对点|user-center" data-go="v-admin" data-show="p-users" data-url="http://localhost:5175/#/users">登 录</div>
+            <div class="tip" style="margin-top:12px">登录成功后：POST /oauth2/token 换取 AT/RT → GET /api/user/me/menus 装配动态菜单（自动）</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="view" id="v-admin">
+        <div class="admin">
+          <div class="side">
+            <div class="logo"><div class="mk"></div><span>用户中心</span></div>
+            <div class="navitem active" id="nav-users" data-step="进入「用户管理」页" data-api="GET|/api/user/users?page=1&amp;size=10|user:list|user-center" data-show="p-users" data-url="http://localhost:5175/#/users">用户管理</div>
+            <div class="navitem" id="nav-roles" data-step="进入「角色管理」页" data-api="GET|/api/user/roles|role:list|user-center" data-show="p-roles" data-url="http://localhost:5175/#/roles">角色管理</div>
+            <div class="navitem" id="nav-perms" data-step="进入「权限管理」页" data-api="GET|/api/user/permissions|perm:list|user-center" data-show="p-perms" data-url="http://localhost:5175/#/permissions">权限管理</div>
+            <div class="navitem" style="margin-top:24px;color:var(--color-danger)" data-step="退出登录" data-api="POST|/logout|清 Session|auth-center" data-go="v-entry" data-url="http://localhost:9000/logout">退出登录</div>
+          </div>
+          <div class="main">
+            <div class="topbar">
+              <div class="crumb">用户中心 / <b id="crumbnow">用户管理</b></div>
+              <div class="userbox"><div class="avatar">管</div><span style="font-size:12px;color:var(--color-text-secondary)">admin（ADMIN）</span></div>
+            </div>
+            <div class="content">
+
+              <div class="page on" id="p-users">
+                <div class="toolbar">
+                  <input class="input" placeholder="用户名">
+                  <select class="input" style="width:120px"><option>状态：全部</option><option>启用</option><option>停用</option></select>
+                  <button class="btn ghost sm" data-step="查询用户列表" data-api="GET|/api/user/users?username=&amp;enabled=|user:list|user-center">查 询</button>
+                  <button class="btn primary sm" data-step="打开「新增用户」弹窗" data-api="GET|/api/user/roles|role:list（表单选项）|user-center" data-dialog="dlg-user">新 增</button>
+                </div>
+                <div class="tablecard">
+                  <table>
+                    <tr><th>用户名</th><th>显示名</th><th>角色</th><th>状态</th><th>创建时间</th><th>操作</th></tr>
+                    <tr>
+                      <td class="strong">admin</td><td>管理员</td>
+                      <td><span class="tag">ADMIN</span></td>
+                      <td><span class="pill ok">启用</span></td><td>2026-12-14 10:00</td>
+                      <td>
+                        <button class="btn text sm" data-step="编辑用户「admin」" data-api="PUT|/api/user/users/1|user:update|user-center" data-toast="已保存（演示）">编辑</button>
+                        <button class="btn text sm" data-step="停用用户「admin」" data-api="PATCH|/api/user/users/1/status|user:update|user-center" data-toast="已停用（演示）">停用</button>
+                        <button class="btn text sm" data-step="重置「admin」密码" data-api="PATCH|/api/user/users/1/password|user:reset-pwd|user-center" data-toast="密码已重置（演示）">重置密码</button>
+                        <button class="btn text sm" data-step="打开「分配角色」弹窗" data-api="GET|/api/user/roles|role:list|user-center" data-dialog="dlg-roles">分配角色</button>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="strong">guest</td><td>访客</td>
+                      <td><span class="tag">USER</span></td>
+                      <td><span class="pill ok">启用</span></td><td>2026-12-14 10:05</td>
+                      <td>
+                        <button class="btn text sm" data-step="编辑用户「guest」" data-api="PUT|/api/user/users/2|user:update|user-center" data-toast="已保存（演示）">编辑</button>
+                        <button class="btn text sm" data-step="停用用户「guest」" data-api="PATCH|/api/user/users/2/status|user:update|user-center" data-toast="已停用（演示）">停用</button>
+                        <button class="btn text sm" data-step="重置「guest」密码" data-api="PATCH|/api/user/users/2/password|user:reset-pwd|user-center" data-toast="密码已重置（演示）">重置密码</button>
+                        <button class="btn text sm" data-step="打开「分配角色」弹窗" data-api="GET|/api/user/roles|role:list|user-center" data-dialog="dlg-roles">分配角色</button>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="strong">ops01</td><td>运维一号</td>
+                      <td><span class="tag">USER</span><span class="tag">审批员</span></td>
+                      <td><span class="pill off">停用</span></td><td>2026-12-14 10:12</td>
+                      <td>
+                        <button class="btn text sm" data-step="启用用户「ops01」" data-api="PATCH|/api/user/users/3/status|user:update|user-center" data-toast="已启用（演示）">启用</button>
+                        <button class="btn text sm" data-step="打开「分配角色」弹窗" data-api="GET|/api/user/roles|role:list|user-center" data-dialog="dlg-roles">分配角色</button>
+                      </td>
+                    </tr>
+                  </table>
+                </div>
+              </div>
+
+              <div class="page" id="p-roles">
+                <div class="toolbar">
+                  <input class="input" placeholder="角色编码/名称">
+                  <button class="btn ghost sm" data-step="查询角色列表" data-api="GET|/api/user/roles?code=&amp;name=|role:list|user-center">查 询</button>
+                  <button class="btn primary sm" data-step="打开「新增角色」弹窗" data-api="" data-dialog="dlg-role">新 增</button>
+                </div>
+                <div class="tablecard">
+                  <table>
+                    <tr><th>编码</th><th>名称</th><th>父角色</th><th>状态</th><th>操作</th></tr>
+                    <tr>
+                      <td class="strong">ADMIN</td><td>管理员</td><td>—</td><td><span class="pill ok">启用</span></td>
+                      <td>
+                        <button class="btn text sm" data-step="打开「权限分配」弹窗（ADMIN）" data-api="GET|/api/user/permissions|perm:list（树）|user-center" data-dialog="dlg-perm">权限分配</button>
+                        <button class="btn text sm" data-step="编辑角色「ADMIN」" data-api="PUT|/api/user/roles/1|role:update|user-center" data-toast="已保存（演示）">编辑</button>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="strong">USER</td><td>普通用户</td><td>—</td><td><span class="pill ok">启用</span></td>
+                      <td>
+                        <button class="btn text sm" data-step="打开「权限分配」弹窗（USER）" data-api="GET|/api/user/permissions|perm:list（树）|user-center" data-dialog="dlg-perm">权限分配</button>
+                        <button class="btn text sm" data-step="编辑角色「USER」" data-api="PUT|/api/user/roles/2|role:update|user-center" data-toast="已保存（演示）">编辑</button>
+                        <button class="btn dangertext sm" data-step="删除角色「USER」（被引用保护）" data-api="DELETE|/api/user/roles/2|role:delete|user-center" data-toast="拒绝：600003 角色已被授权，请先解绑">删除</button>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td class="strong">APPROVER</td><td>审批员</td><td><span class="tag">USER（继承）</span></td><td><span class="pill ok">启用</span></td>
+                      <td>
+                        <button class="btn text sm" data-step="打开「权限分配」弹窗（APPROVER，继承 USER 并集）" data-api="GET|/api/user/permissions|perm:list（树）|user-center" data-dialog="dlg-perm">权限分配</button>
+                        <button class="btn text sm" data-step="编辑角色「APPROVER」" data-api="PUT|/api/user/roles/3|role:update（禁成环校验）|user-center" data-toast="已保存（演示）">编辑</button>
+                      </td>
+                    </tr>
+                  </table>
+                </div>
+              </div>
+
+              <div class="page" id="p-perms">
+                <div class="toolbar">
+                  <select class="input" style="width:140px"><option>类型：全部</option><option>DIR</option><option>MENU</option><option>BUTTON</option><option>API</option></select>
+                  <button class="btn ghost sm" data-step="查询权限点树" data-api="GET|/api/user/permissions?tree=true|perm:list|user-center">查 询</button>
+                  <button class="btn primary sm" data-step="新增权限点（表单提交）" data-api="POST|/api/user/permissions|perm:create|user-center" data-toast="权限点已创建（演示）">新 增</button>
+                </div>
+                <div class="tablecard" style="padding:14px 18px">
+                  <div class="pertree">
+                    <div>系统管理 <span class="pill off">DIR</span></div>
+                    <div class="lv2">用户管理 <span class="pill off">MENU</span> <span class="tag">user:list</span>
+                      <div class="lv3">新增 <span class="pill off">BUTTON</span> <span class="tag">user:create</span> <button class="btn text sm" data-step="删除权限点「user:create」" data-api="DELETE|/api/user/permissions/12|perm:delete|user-center" data-toast="拒绝：600004 存在下级或已被引用">删除</button></div>
+                      <div class="lv3">编辑 <span class="pill off">BUTTON</span> <span class="tag">user:update</span></div>
+                    </div>
+                    <div class="lv2">角色管理 <span class="pill off">MENU</span> <span class="tag">role:list</span>
+                      <div class="lv3">权限分配 <span class="pill off">BUTTON</span> <span class="tag">role:assign-perm</span></div>
+                    </div>
+                    <div class="lv2">权限管理 <span class="pill off">MENU</span> <span class="tag">perm:list</span></div>
+                  </div>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="dialogmask" id="dlg-user">
+        <div class="dialog">
+          <h3>新增用户</h3>
+          <div class="field"><label>用户名</label><input class="input" value="newuser01"></div>
+          <div class="field"><label>初始密码</label><input class="input" type="password" value="********"></div>
+          <div class="field"><label>显示名</label><input class="input" value="新用户"></div>
+          <div class="field"><label>初始角色</label>
+            <div class="checkgroup"><div class="chk on">USER</div><div class="chk">APPROVER</div></div>
+          </div>
+          <div class="row">
+            <button class="btn ghost sm" data-step="关闭「新增用户」弹窗" data-api="">取 消</button>
+            <button class="btn primary sm" data-step="提交「新增用户」" data-api="POST|/api/user/users|user:create|user-center" data-close="dlg-user" data-toast="用户已创建（演示）">确 定</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="dialogmask" id="dlg-roles">
+        <div class="dialog">
+          <h3>分配角色</h3>
+          <div class="field"><label>目标用户</label><input class="input" value="admin" disabled></div>
+          <div class="field"><label>角色（全量替换）</label>
+            <div class="checkgroup"><div class="chk on">ADMIN</div><div class="chk">USER</div><div class="chk">APPROVER</div></div>
+          </div>
+          <div class="row">
+            <button class="btn ghost sm" data-step="关闭「分配角色」弹窗" data-api="">取 消</button>
+            <button class="btn primary sm" data-step="提交「分配角色」" data-api="PUT|/api/user/users/1/roles|user:assign-role|user-center" data-close="dlg-roles" data-toast="角色已更新（演示，快照语义：刷新令牌后生效）">确 定</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="dialogmask" id="dlg-role">
+        <div class="dialog">
+          <h3>新增角色</h3>
+          <div class="field"><label>编码</label><input class="input" value="AUDITOR"></div>
+          <div class="field"><label>名称</label><input class="input" value="审计员"></div>
+          <div class="field"><label>父角色（继承，可空）</label>
+            <div class="checkgroup"><div class="chk">无</div><div class="chk on">USER</div></div>
+          </div>
+          <div class="row">
+            <button class="btn ghost sm" data-step="关闭「新增角色」弹窗" data-api="">取 消</button>
+            <button class="btn primary sm" data-step="提交「新增角色」" data-api="POST|/api/user/roles|role:create|user-center" data-close="dlg-role" data-toast="角色已创建（演示）">确 定</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="dialogmask" id="dlg-perm">
+        <div class="dialog">
+          <h3>权限分配（全量替换）</h3>
+          <div class="field"><label>目标角色</label><input class="input" value="ADMIN" disabled></div>
+          <div class="field"><label>权限点</label>
+            <div class="checkgroup">
+              <div class="chk on">user:list</div><div class="chk on">user:create</div><div class="chk on">user:update</div>
+              <div class="chk on">user:reset-pwd</div><div class="chk on">user:assign-role</div>
+              <div class="chk on">role:list</div><div class="chk on">role:assign-perm</div><div class="chk on">perm:list</div>
+            </div>
+          </div>
+          <div class="row">
+            <button class="btn ghost sm" data-step="关闭「权限分配」弹窗" data-api="">取 消</button>
+            <button class="btn primary sm" data-step="提交「权限分配」" data-api="PUT|/api/user/roles/1/permissions|role:assign-perm|user-center" data-close="dlg-perm" data-toast="权限已更新（快照语义：旧令牌不变，刷新后生效）">确 定</button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <aside class="apipanel">
+    <h2>接口调用轨迹</h2>
+    <div class="hint">每一步操作使用的接口（§16 字段级契约）。方法徽标：GET 蓝 / POST 绿 / PUT·PATCH 橙 / DELETE 红；徽章 = 所需权限点。</div>
+    <div id="apilog"></div>
+    <button class="clearbtn" onclick="clearLog()">清 空 轨 迹</button>
+  </aside>
+</div>
+
+<div class="layout" id="wrap-er" style="display:none">
+  <div class="stage">
+    <div class="frame">
+      <div class="framebar"><div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="url">database ER · scaffold_auth / scaffold_user（§15）</div></div>
+      <div class="erwrap">
+        <div class="erdomain">
+          <h2>认证域 scaffold_auth（3 表）</h2>
+          <div class="d">SAS 官方两表引用官方 DDL 原文不改列；auth_jwk_key 自建。与账号域无外键关联。</div>
+          <div class="ertables">
+            <div class="ertable">
+              <div class="tname">oauth2_registered_client</div>
+              <ul>
+                <li><span>client_id</span><span class="k">UK</span></li>
+                <li><span>client_name</span><span class="k"></span></li>
+                <li><span>redirect_uris</span><span class="k">dev+prod</span></li>
+                <li><span>authorization_grant_types</span><span class="k"></span></li>
+                <li><span>token_settings</span><span class="k">RT 8h 轮换</span></li>
+              </ul>
+            </div>
+            <div class="ertable">
+              <div class="tname">oauth2_authorization</div>
+              <ul>
+                <li><span>id</span><span class="k">PK</span></li>
+                <li><span>principal_name</span><span class="k"></span></li>
+                <li><span>authorization_grant_type</span><span class="k"></span></li>
+                <li><span>access_token_expires_at</span><span class="k"></span></li>
+                <li><span>refresh_token_expires_at</span><span class="k">轮换更新</span></li>
+              </ul>
+            </div>
+            <div class="ertable gray">
+              <div class="tname">auth_jwk_key</div>
+              <ul>
+                <li><span>kid</span><span class="k">UK</span></li>
+                <li><span>public_key</span><span class="k">JWKS</span></li>
+                <li><span>private_key</span><span class="k">仅库内</span></li>
+                <li><span>active</span><span class="k">0=吊销</span></li>
+                <li><span>retired_at</span><span class="k"></span></li>
+              </ul>
+            </div>
+          </div>
+          <div class="errels">
+            <div class="rel"><code>oauth2_registered_client</code> 1 ── N <code>oauth2_authorization</code>：授权与令牌元数据（RT 轮换在此更新）</div>
+            <div class="rel"><code>auth_jwk_key</code>：独立表，首启生成入库；kid 随 JWKS 暴露，吊销不删行</div>
+          </div>
+        </div>
+
+        <div class="erdomain">
+          <h2>账号权限域 scaffold_user（RBAC 五元组）</h2>
+          <div class="d">RBAC3 形态：核心五元组 + 角色/权限点 parent_id 继承与树 + RBAC2 约束留位（mutex_group / max_users）。</div>
+          <div class="ertables">
+            <div class="ertable">
+              <div class="tname">user_account</div>
+              <ul>
+                <li><span>username</span><span class="k">UK</span></li>
+                <li><span>password</span><span class="k">BCrypt 唯一</span></li>
+                <li><span>display_name</span><span class="k"></span></li>
+                <li><span>enabled</span><span class="k"></span></li>
+              </ul>
+            </div>
+            <div class="ertable">
+              <div class="tname">role</div>
+              <ul>
+                <li><span>code</span><span class="k">UK</span></li>
+                <li><span>name</span><span class="k"></span></li>
+                <li><span>parent_id</span><span class="k">RBAC1 继承</span></li>
+                <li><span>mutex_group</span><span class="k">RBAC2 留位</span></li>
+                <li><span>max_users</span><span class="k">RBAC2 留位</span></li>
+              </ul>
+            </div>
+            <div class="ertable">
+              <div class="tname">permission</div>
+              <ul>
+                <li><span>code</span><span class="k">UK 资源:操作</span></li>
+                <li><span>type</span><span class="k">DIR/MENU/BTN/API</span></li>
+                <li><span>parent_id</span><span class="k">树</span></li>
+                <li><span>path / component</span><span class="k">MENU 路由</span></li>
+              </ul>
+            </div>
+            <div class="ertable gray">
+              <div class="tname">user_role</div>
+              <ul>
+                <li><span>user_id + role_id</span><span class="k">联合唯一</span></li>
+              </ul>
+            </div>
+            <div class="ertable gray">
+              <div class="tname">role_permission</div>
+              <ul>
+                <li><span>role_id + permission_id</span><span class="k">联合唯一</span></li>
+              </ul>
+            </div>
+          </div>
+          <div class="errels">
+            <div class="rel"><code>user_account</code> N ── M <code>role</code>：经 <code>user_role</code>（持有/授予）</div>
+            <div class="rel"><code>role</code> N ── M <code>permission</code>：经 <code>role_permission</code>（拥有/被授予）</div>
+            <div class="rel"><code>role.parent_id</code> / <code>permission.parent_id</code>：自关联（角色继承取并集 / 权限点树）</div>
+            <div class="rel">关系表无物理外键：服务层保证一致性 + 联合唯一索引兜底（分库友好）</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <aside class="apipanel">
+    <h2>读图说明</h2>
+    <div class="hint">本页为 §15 数据库设计的可视化版本；全量 DDL（可直接执行）见 `scaffold-design-db.md` §15.2/15.3。</div>
+    <div class="step"><div class="op"><span class="num">点</span>蓝色表头</div><div class="hint" style="margin:6px 0 0">业务自建表；灰色表头 = 关系表 / 独立支撑表</div></div>
+    <div class="step"><div class="op"><span class="num">标</span>UK / PK</div><div class="hint" style="margin:6px 0 0">唯一索引 / 主键；查询设计见 §15.4</div></div>
+    <div class="step"><div class="op"><span class="num">留</span>RBAC2</div><div class="hint" style="margin:6px 0 0">mutex_group / max_users 为约束留位，运行时校验随 OA 升级实施</div></div>
+  </aside>
+</div>
+
+<script>
+function switchTab(t) {
+  document.getElementById('wrap-proto').style.display = t === 'proto' ? 'flex' : 'none';
+  document.getElementById('wrap-er').style.display = t === 'er' ? 'flex' : 'none';
+  document.getElementById('tab-proto').classList.toggle('active', t === 'proto');
+  document.getElementById('tab-er').classList.toggle('active', t === 'er');
+}
+let stepNo = 0;
+function clearLog() { document.getElementById('apilog').innerHTML = ''; stepNo = 0; }
+function pushLog(step, apiStr) {
+  stepNo++;
+  const wrap = document.createElement('div');
+  wrap.className = 'step';
+  let html = '<div class="op"><span class="num">' + stepNo + '</span>' + step + '</div>';
+  (apiStr || '').split(';').filter(Boolean).forEach(function (a) {
+    const p = a.split('|');
+    const cls = p[0].toLowerCase();
+    html += '<div class="api"><span class="m ' + cls + '">' + p[0] + '</span><span class="path">' + p[1] + '</span>' +
+      (p[2] ? '<span class="perm">' + p[2] + '</span>' : '') +
+      (p[3] ? '<span class="sys">' + p[3] + '</span>' : '') + '</div>';
+  });
+  if (!apiStr) html += '<div class="api"><span class="sys">纯前端交互，无接口调用</span></div>';
+  wrap.innerHTML = html;
+  const log = document.getElementById('apilog');
+  log.prepend(wrap);
+}
+document.addEventListener('click', function (e) {
+  const el = e.target.closest('[data-step]');
+  if (!el) return;
+  pushLog(el.dataset.step, el.dataset.api);
+  if (el.dataset.url) document.getElementById('url').textContent = el.dataset.url;
+  if (el.dataset.go) {
+    document.querySelectorAll('.view').forEach(function (v) { v.classList.remove('on'); });
+    document.getElementById(el.dataset.go).classList.add('on');
+    if (el.dataset.go === 'v-admin') {
+      pushLog('自动：换取令牌并装配菜单', 'POST|/oauth2/token|code+verifier → AT/RT|auth-center;GET|/api/user/me/menus|登录即可|user-center');
+    }
+  }
+  if (el.dataset.show) {
+    document.querySelectorAll('.page').forEach(function (p) { p.classList.remove('on'); });
+    document.getElementById(el.dataset.show).classList.add('on');
+    const names = { 'p-users': '用户管理', 'p-roles': '角色管理', 'p-perms': '权限管理' };
+    document.getElementById('crumbnow').textContent = names[el.dataset.show];
+    document.querySelectorAll('.navitem').forEach(function (n) { n.classList.remove('active'); });
+    const navMap = { 'p-users': 'nav-users', 'p-roles': 'nav-roles', 'p-perms': 'nav-perms' };
+    const nav = document.getElementById(navMap[el.dataset.show]);
+    if (nav) nav.classList.add('active');
+  }
+  if (el.dataset.dialog) document.getElementById(el.dataset.dialog).classList.add('on');
+  if (el.dataset.close) document.getElementById(el.dataset.close).classList.remove('on');
+  if (el.dataset.toast) {
+    const t = document.createElement('div');
+    t.textContent = el.dataset.toast;
+    t.style.cssText = 'position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#0F172A;color:#fff;font-size:12px;padding:9px 18px;border-radius:8px;z-index:99';
+    document.body.appendChild(t);
+    setTimeout(function () { t.remove(); }, 2200);
+  }
+});
+document.querySelectorAll('.chk').forEach(function (c) {
+  c.addEventListener('click', function () { c.classList.toggle('on'); });
+});
+</script>
+</body>
+</html>
