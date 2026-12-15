@@ -1,4 +1,4 @@
-> 本文是 `scaffold-design.md`（设计定稿）**分册 8/8：接口设计**（2026-12-14 新增设计域，编 **§16**；其余分册章节号不变）。
+> 本文是 `scaffold-design.md`（设计定稿）**分册 8/10：接口设计**（2026-12-14 新增设计域，编 **§16**；其余分册章节号不变）。
 > 章节号与全集一致（不重编），跨分册引用按总纲「文档索引」跳转；摘要见 §5，本册为字段级实施契约（认证中心 + 用户中心）。
 
 ---
@@ -24,7 +24,7 @@
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|
 | GET | `/.well-known/openid-configuration` | 公开 | discovery 元数据 |
-| GET | `/oauth2/jwks` | 公开 | 公钥集（`auth_jwk_key.active=1`） |
+| GET | `/oauth2/jwks` | 公开 | 公钥集（`sys_jwk_key.active=1`） |
 | GET | `/oauth2/authorize` | Session（未登录 302 登录页） | 入参 `response_type=code`、`client_id`、`redirect_uri`、`scope`、`state`、`code_challenge`、`code_challenge_method=S256`；出参 302 → `redirect_uri?code=...&state=...` |
 | POST | `/oauth2/token` | 公开客户端 `client_id` + PKCE verifier；机密客户端加 client_secret | grant=`authorization_code` / `refresh_token`（轮换） |
 | POST | `/oauth2/revoke` | client 凭证 | 令牌吊销（RT/AT） |

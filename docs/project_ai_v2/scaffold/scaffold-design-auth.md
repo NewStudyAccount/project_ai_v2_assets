@@ -1,4 +1,4 @@
-> 本文是 `scaffold-design.md`（设计定稿）**分册 3/8：认证中心设计**。覆盖原章节：§4.1、§5–§7。
+> 本文是 `scaffold-design.md`（设计定稿）**分册 3/10：认证中心设计**。覆盖原章节：§4.1、§5–§7。
 > 章节号与全集一致（不重编），跨分册引用（§x.y / 红线 N / D N）按总纲「文档索引」跳转；全局红线见总纲 §3.3，需求与决策记录见总纲。
 
 ---
@@ -7,7 +7,7 @@
 
 ### 4.1 认证中心 `auth-center`（Spring Boot 3.5.x + SAS 1.5.8）
 
-**技术组成**：`spring-boot-starter-oauth2-authorization-server`（SAS 1.5.8，BOM 未管理时显式定版）+ `spring-boot-starter-jdbc`（SAS 官方 JDBC 仓储底座）+ `spring-boot-starter-data-redis` + `spring-session-data-redis`（Session 落 Redis）+ MyBatis-Plus（D13，仅 `auth_jwk_key` 表）+ Nacos discovery client。端口 `9000`，注册至 Nacos（服务名 `auth-center`）；issuer 由 `SCAFFOLD_ISSUER` 注入（§4.2）。**用户数据不在本系统**——认证时经 `POST /internal/users/verify` 调用户中心取数（§14，Boot 内置 `RestClient`）。
+**技术组成**：`spring-boot-starter-oauth2-authorization-server`（SAS 1.5.8，BOM 未管理时显式定版）+ `spring-boot-starter-jdbc`（SAS 官方 JDBC 仓储底座）+ `spring-boot-starter-data-redis` + `spring-session-data-redis`（Session 落 Redis）+ MyBatis-Plus（D13，仅 `sys_jwk_key` 表）+ Nacos discovery client。端口 `9000`，注册至 Nacos（服务名 `auth-center`）；issuer 由 `SCAFFOLD_ISSUER` 注入（§4.2）。**用户数据不在本系统**——认证时经 `POST /internal/users/verify` 调用户中心取数（§14，Boot 内置 `RestClient`）。
 
 **协议端点（SAS 默认，A2）**：`/.well-known/openid-configuration`、`/oauth2/authorize`、`/oauth2/token`、`/oauth2/jwks`、`/oauth2/revoke`、`/oauth2/introspect`、`/userinfo`（OIDC）、`/connect/logout`（RP-initiated logout）；登录页自托管（表单 POST `/login`）；`/logout`（**本地登出**，POST，Spring Security 默认行为：清认证中心 Session Cookie）。
 
@@ -34,7 +34,7 @@
 
 | 层 | 机制 | 落点 |
 |---|---|---|
-| ① 注册时（静态关联） | 新系统在 `oauth2_registered_client` 加一条记录（client_id/redirect_uri 白名单/aud/grant types）；**dev 与生产两套 redirect_uri 同时登记**（各系统按其 dev 端口/生产路径），精确匹配、无通配 | 种子 `sql/seed.sql`；**零改认证中心代码**（红线 2） |
+| ① 注册时（静态关联） | 新系统在 `oauth2_registered_client` 加一条记录（client_id/redirect_uri 白名单/aud/grant types）；**dev 与生产两套 redirect_uri 同时登记**（各系统按其 dev 端口/生产路径），精确匹配、无通配 | 种子 `sql/seed-auth-center.sql`；**零改认证中心代码**（红线 2） |
 | ② 登录时（动态授权） | 授权码 + PKCE：前端 `lib/auth` 走 discovery → 登录页（SSO 由认证中心 Session 决定是否免登）→ 换码取 token | 前端只认 `VITE_ISSUER`，不硬编码端点 |
 | ③ 调 API 时（验签关联） | 资源后端 `issuer-uri` 自动发现 JWKS → 本地验签（iss/exp/签名，失败 **401**）+ aud 裁决（不含本系统 aud，**403**） | 后端零手工密钥分发 |
 
@@ -62,24 +62,24 @@
 
 ## 6. 数据模型
 
-MySQL 库 `scaffold_auth`（UTF8MB4）——**令牌/授权记录的唯一落点**（A3 单一口径）；**用户数据归用户中心库 `scaffold_user`（§14），本库不含 user 表**（2026-12-14，D17）；Redis 默认库 0 只存 **Session 与登录限流**（key 前缀 `scaffold:`），**不存令牌元数据**；**Nacos 注册数据存于 Nacos 自身（内存/内置 Derby），不落本项目库**。
+MySQL 库 `ai_auth_center`（UTF8MB4）——**令牌/授权记录的唯一落点**（A3 单一口径）；**用户数据归用户中心库 `ai_user_center`（§14），本库不含 user 表**（2026-12-14，D17）；Redis 默认库 0 只存 **Session 与登录限流**（key 前缀 `scaffold:`），**不存令牌元数据**；**Nacos 注册数据存于 Nacos 自身（内存/内置 Derby），不落本项目库**。
 
 | 表 | 用途 | 关键列/索引 |
 |---|---|---|
 | `oauth2_registered_client` | 接入系统注册（SAS 标准结构） | `id` PK、`client_id` 唯一索引、`redirect_uris`（dev/prod 两套）、`client_name` |
 | `oauth2_authorization` | 授权/令牌元数据（SAS 标准结构；RT 轮换在此更新） | `state`/`code` 索引、`access_token_expires_at` |
-| `auth_jwk_key` | **RSA 密钥对**（§4.1/§4.6 的"首启生成入库"落点，A5 补） | `kid` PK/唯一索引、`public_key`(PEM)、`private_key`(PEM，⚠️仅库内)、`active`、`created_at`、`retired_at` |
+| `sys_jwk_key` | **RSA 密钥对**（§4.1/§4.6 的"首启生成入库"落点，A5 补） | `kid` PK/唯一索引、`public_key`(PEM)、`private_key`(PEM，⚠️仅库内)、`active`、`created_at`、`retired_at` |
 
 **存储实现分工（A4/A5）**：
 
 - **SAS 两张标准表**（`oauth2_registered_client`、`oauth2_authorization`）：DDL **直接引用官方原文**（`oauth2-registered-client-schema.sql`、`oauth2-authorization-schema.sql`），**不得手写或改列**；访问用官方 `JdbcRegisteredClientRepository` / `JdbcOAuth2AuthorizationService`（JdbcTemplate），**不写 Mapper**。
-- **`auth_jwk_key`**：MyBatis-Plus（D13）实体 + Mapper；与 SAS 官方 Jdbc 仓储共存于同一 DataSource，**不冲突**。
+- **`sys_jwk_key`**：MyBatis-Plus（D13）实体 + Mapper；与 SAS 官方 Jdbc 仓储共存于同一 DataSource，**不冲突**。
 - **授权同意页**：本期 `requireAuthorizationConsent(false)`（第一方 SPA 无第三方授权场景）→ **不建** `oauth2_authorization_consent`；若日后开启同意页，再按 SAS 官方 consent schema 补表。
 - **密钥生命周期**：首启生成 RSA≥2048 入库，`kid` 稳定并随 JWKS 暴露；轮换时旧密钥 `active=0` + `retired_at`，**不删**（保留验签窗口）；源码永不出现私钥串（§7 grep 项）。
 
 - **规模预期**：脚手架量级（用户 <100、客户端 <10），无分表分库。
-- **生命周期**：演示数据随 `sql/seed.sql` 可重建；**重启不清库**（D6 定案持久化）。
-- 数据访问：SAS 标准表走官方 Jdbc 仓储；密钥表走 **MyBatis-Plus**（D13）；**用户数据在用户中心 `scaffold_user`（§14.3）**；业务系统新增业务表在各 `backend/*/sql/` 自收并登记。
+- **生命周期**：演示数据随 `sql/seed-auth-center.sql` 可重建；**重启不清库**（D6 定案持久化）。
+- 数据访问：SAS 标准表走官方 Jdbc 仓储；密钥表走 **MyBatis-Plus**（D13）；**用户数据在用户中心 `ai_user_center`（§14.3）**；业务系统新增业务表在各 `backend/*/sql/` 自收并登记。
 
 ---
 
@@ -87,7 +87,7 @@ MySQL 库 `scaffold_auth`（UTF8MB4）——**令牌/授权记录的唯一落点
 
 | 红线/风险 | 设计响应 |
 |---|---|
-| 密码泄露面 | 密码只存用户中心 `user_account`、仅用户中心读写；认证中心只见校验结果（§14.4）；**除用户中心外** grep 验查不得出现密码字段/BCrypt 依赖（红线 1） |
+| 密码泄露面 | 密码只存用户中心 `sys_user`、仅用户中心读写；认证中心只见校验结果（§14.4）；**除用户中心外** grep 验查不得出现密码字段/BCrypt 依赖（红线 1） |
 | 令牌伪造 | RSA + JWKS 分发，资源端本地验签 + aud 校验；永不 HS256 共享密钥给资源端（红线 4） |
 | 开放重定向 | `redirect_uri` 白名单精确匹配，未命中即拒绝 |
 | PKCE | 公开客户端**必须** `S256` + `requireProofKey`（防 PKCE 降级） |
@@ -97,7 +97,7 @@ MySQL 库 `scaffold_auth`（UTF8MB4）——**令牌/授权记录的唯一落点
 | 演示弱口令 | `admin/admin123` 仅限本地，README 显著标注；**不得**用于共享环境 |
 | 密钥硬编码 | 密钥对入库自动生成；grep 验查源码无私钥串 |
 | **内部接口暴露面（D17）** | `/internal/**` 不经 Nginx 暴露（外部 404）+ `X-Internal-Secret` 服务间凭证（环境变量，零硬编码）；verify 响应永不含 password/哈希（§14.4） |
-| **私钥静态存储（A5）** | `auth_jwk_key.private_key` 是全系统最高敏感资产：库访问最小权限、备份加密/脱敏、轮换演练入运维手册；疑似泄露即 `active=0` 吊销并重签（§6 密钥生命周期） |
+| **私钥静态存储（A5）** | `sys_jwk_key.private_key` 是全系统最高敏感资产：库访问最小权限、备份加密/脱敏、轮换演练入运维手册；疑似泄露即 `active=0` 吊销并重签（§6 密钥生命周期） |
 | **依赖线风险（D9）** | SAS 1.5.x 为末代线（原仓库归档，仅安全补丁）：锁定 1.5.8 + 关注 Spring 安全公告；升级路径见 §12 |
 
 ---

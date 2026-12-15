@@ -363,7 +363,7 @@ td.strong { color: var(--color-text-primary); }
 
   <aside class="apipanel">
     <h2>接口调用轨迹</h2>
-    <div class="hint">每一步操作使用的接口（§16 字段级契约）。方法徽标：GET 蓝 / POST 绿 / PUT·PATCH 橙 / DELETE 红；徽章 = 所需权限点。</div>
+    <div class="hint">每一步操作使用的接口（§16 字段级契约）。方法徽标：GET 蓝 / POST 绿 / PUT·PATCH 橙 / DELETE 红；徽章 = 所需权限点。按钮/菜单显隐由 usePerm 与菜单树驱动（§13.8），本原型为权限全开态。</div>
     <div id="apilog"></div>
     <button class="clearbtn" onclick="clearLog()">清 空 轨 迹</button>
   </aside>
@@ -372,11 +372,11 @@ td.strong { color: var(--color-text-primary); }
 <div class="layout" id="wrap-er" style="display:none">
   <div class="stage">
     <div class="frame">
-      <div class="framebar"><div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="url">database ER · scaffold_auth / scaffold_user（§15）</div></div>
+      <div class="framebar"><div class="dot"></div><div class="dot"></div><div class="dot"></div><div class="url">database ER · ai_auth_center / ai_user_center（§15）</div></div>
       <div class="erwrap">
         <div class="erdomain">
-          <h2>认证域 scaffold_auth（3 表）</h2>
-          <div class="d">SAS 官方两表引用官方 DDL 原文不改列；auth_jwk_key 自建。与账号域无外键关联。</div>
+          <h2>认证域 ai_auth_center（3 表）</h2>
+          <div class="d">SAS 官方两表引用官方 DDL 原文不改列；sys_jwk_key 自建。与账号域无外键关联。</div>
           <div class="ertables">
             <div class="ertable">
               <div class="tname">oauth2_registered_client</div>
@@ -399,7 +399,7 @@ td.strong { color: var(--color-text-primary); }
               </ul>
             </div>
             <div class="ertable gray">
-              <div class="tname">auth_jwk_key</div>
+              <div class="tname">sys_jwk_key</div>
               <ul>
                 <li><span>kid</span><span class="k">UK</span></li>
                 <li><span>public_key</span><span class="k">JWKS</span></li>
@@ -411,16 +411,16 @@ td.strong { color: var(--color-text-primary); }
           </div>
           <div class="errels">
             <div class="rel"><code>oauth2_registered_client</code> 1 ── N <code>oauth2_authorization</code>：授权与令牌元数据（RT 轮换在此更新）</div>
-            <div class="rel"><code>auth_jwk_key</code>：独立表，首启生成入库；kid 随 JWKS 暴露，吊销不删行</div>
+            <div class="rel"><code>sys_jwk_key</code>：独立表，首启生成入库；kid 随 JWKS 暴露，吊销不删行</div>
           </div>
         </div>
 
         <div class="erdomain">
-          <h2>账号权限域 scaffold_user（RBAC 五元组）</h2>
+          <h2>账号权限域 ai_user_center（RBAC 五元组）</h2>
           <div class="d">RBAC3 形态：核心五元组 + 角色/权限点 parent_id 继承与树 + RBAC2 约束留位（mutex_group / max_users）。</div>
           <div class="ertables">
             <div class="ertable">
-              <div class="tname">user_account</div>
+              <div class="tname">sys_user</div>
               <ul>
                 <li><span>username</span><span class="k">UK</span></li>
                 <li><span>password</span><span class="k">BCrypt 唯一</span></li>
@@ -429,7 +429,7 @@ td.strong { color: var(--color-text-primary); }
               </ul>
             </div>
             <div class="ertable">
-              <div class="tname">role</div>
+              <div class="tname">sys_role</div>
               <ul>
                 <li><span>code</span><span class="k">UK</span></li>
                 <li><span>name</span><span class="k"></span></li>
@@ -439,7 +439,7 @@ td.strong { color: var(--color-text-primary); }
               </ul>
             </div>
             <div class="ertable">
-              <div class="tname">permission</div>
+              <div class="tname">sys_permission</div>
               <ul>
                 <li><span>code</span><span class="k">UK 资源:操作</span></li>
                 <li><span>type</span><span class="k">DIR/MENU/BTN/API</span></li>
@@ -448,22 +448,22 @@ td.strong { color: var(--color-text-primary); }
               </ul>
             </div>
             <div class="ertable gray">
-              <div class="tname">user_role</div>
+              <div class="tname">sys_user_role</div>
               <ul>
                 <li><span>user_id + role_id</span><span class="k">联合唯一</span></li>
               </ul>
             </div>
             <div class="ertable gray">
-              <div class="tname">role_permission</div>
+              <div class="tname">sys_role_permission</div>
               <ul>
                 <li><span>role_id + permission_id</span><span class="k">联合唯一</span></li>
               </ul>
             </div>
           </div>
           <div class="errels">
-            <div class="rel"><code>user_account</code> N ── M <code>role</code>：经 <code>user_role</code>（持有/授予）</div>
-            <div class="rel"><code>role</code> N ── M <code>permission</code>：经 <code>role_permission</code>（拥有/被授予）</div>
-            <div class="rel"><code>role.parent_id</code> / <code>permission.parent_id</code>：自关联（角色继承取并集 / 权限点树）</div>
+            <div class="rel"><code>sys_user</code> N ── M <code>sys_role</code>：经 <code>sys_user_role</code>（持有/授予）</div>
+            <div class="rel"><code>sys_role</code> N ── M <code>sys_permission</code>：经 <code>sys_role_permission</code>（拥有/被授予）</div>
+            <div class="rel"><code>sys_role.parent_id</code> / <code>sys_permission.parent_id</code>：自关联（角色继承取并集 / 权限点树）</div>
             <div class="rel">关系表无物理外键：服务层保证一致性 + 联合唯一索引兜底（分库友好）</div>
           </div>
         </div>

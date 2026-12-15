@@ -1,4 +1,4 @@
-> 本文是 `scaffold-design.md`（设计定稿）**分册 1/8：系统架构设计**。覆盖原章节：§3.1–§3.2、§4.2–§4.3、§8、§12。
+> 本文是 `scaffold-design.md`（设计定稿）**分册 1/10：系统架构设计**。覆盖原章节：§3.1–§3.2、§4.2–§4.3、§8、§12。
 > 章节号与全集一致（不重编），跨分册引用（§x.y / 红线 N / D N）按总纲「文档索引」跳转；全局红线见总纲 §3.3，需求与决策记录见总纲。
 
 ---
@@ -16,15 +16,15 @@ flowchart LR
     A -->|verify·X-Internal-Secret| U
     A -. 注册/心跳 .-> NC[(Nacos :8848)]
     U -. 注册/心跳 .-> NC
-    A --> M[(MySQL 3306<br/>scaffold_auth)]
-    U --> M2[(MySQL<br/>scaffold_user)]
+    A --> M[(MySQL 3306<br/>ai_auth_center)]
+    U --> M2[(MySQL<br/>ai_user_center)]
     A --> R[(Redis 6379)]
     FW -. PKCE 授权码 .-> A
     U -. JWKS 本地验签 .-> A
 ```
 
 - **部署形态（2026-12-14 二次定案：全栈虚拟机）**：中间件（MySQL/Redis/Nacos/Kafka）+ **Nginx** + 后端（auth-center/user-center 等业务系统）+ 前端构建产物**全部运行在虚拟机**；开发机仅承担开发/构建/浏览器访问。P0 改为"**连通性验证 + 连接信息登记 + 应用部署**"。
-- **中间件连接口径（A1 同款单点）**：虚拟机地址由 `SCAFFOLD_INFRA_HOST` 环境变量**单点定义**，各连接串统一派生、**不得**散落硬编码 IP——MySQL `jdbc:mysql://<INFRA_HOST>:3306/scaffold_auth`、Redis `<INFRA_HOST>:6379`、Nacos `spring.cloud.nacos.server-addr=<INFRA_HOST>:8848`、Kafka `bootstrap-servers=<INFRA_HOST>:9092`、Nacos 控制台 `http://<INFRA_HOST>:8080`；**对外入口 `http://<INFRA_HOST>`（Nginx :80，亦为 issuer 基准值）**，Nginx 反代目标为虚拟机本机回环 `127.0.0.1:9000/8083` 等（各系统端口）。虚拟机侧需对开发机放行 **80 / 3306 / 6379 / 8848 / 9848 / 9849 / 9092**（+8080 控制台），属 P0 检查项。
+- **中间件连接口径（A1 同款单点）**：虚拟机地址由 `SCAFFOLD_INFRA_HOST` 环境变量**单点定义**，各连接串统一派生、**不得**散落硬编码 IP——MySQL `jdbc:mysql://<INFRA_HOST>:3306/ai_auth_center`、Redis `<INFRA_HOST>:6379`、Nacos `spring.cloud.nacos.server-addr=<INFRA_HOST>:8848`、Kafka `bootstrap-servers=<INFRA_HOST>:9092`、Nacos 控制台 `http://<INFRA_HOST>:8080`；**对外入口 `http://<INFRA_HOST>`（Nginx :80，亦为 issuer 基准值）**，Nginx 反代目标为虚拟机本机回环 `127.0.0.1:9000/8083` 等（各系统端口）。虚拟机侧需对开发机放行 **80 / 3306 / 6379 / 8848 / 9848 / 9849 / 9092**（+8080 控制台），属 P0 检查项。
 - **启动顺序（P0 脚本固化，虚拟机内）**：中间件常驻 → **Nginx**（issuer discovery 依赖，**必须先于后端**）→ **user-center**（认证取数依赖，先于 auth-center）→ auth-center（其余业务系统按需随后）；前端为静态产物，发布至 Nginx 目录即生效。
 - **Nacos 接入要点**：虚拟机已部署（3.x 单机）；客户端 gRPC 端口 = 8848+1000/1001（**9848/9849 必须同时放行**，只放 8848 会注册异常）；控制台 `http://<INFRA_HOST>:8080`（3.x 独立端口，版本口径见 §3.2）。
 - **Kafka 接入要点**：虚拟机已部署 KRaft 单机（Broker `9092`，无 ZooKeeper）；本期基础设施就位、无业务生产/消费（D16，组件口径见 §3.2）。
@@ -63,7 +63,7 @@ flowchart LR
 | | **UI 组件库** | **Element Plus 2.x** + `@element-plus/icons-vue` | 实施时 `npm view` 锁定；只做行为，视觉由自有设计令牌经 CSS 变量裁决（ui 分册 §13.2/§13.4） |
 | | 样式机制 | 原生 CSS 变量（设计令牌）+ Element Plus 主题覆盖 | 零预处理器依赖；令牌契约见 ui 分册 §13 |
 | | Lint | ESLint 9.x（flat config）+ Prettier | 根目录统一配置 |
-| 数据/中间件 | MySQL | Server **8.x**；库 `scaffold_auth` UTF8MB4（§6） | **虚拟机已搭建**（2026-12-14）；实施时登记实际版本与连接信息（`SCAFFOLD_INFRA_HOST`） |
+| 数据/中间件 | MySQL | Server **8.x**；库 `ai_auth_center` UTF8MB4（§6） | **虚拟机已搭建**（2026-12-14）；实施时登记实际版本与连接信息（`SCAFFOLD_INFRA_HOST`） |
 | | Redis | Server **7.x+**；仅承担 **Session / 登录限流**（§4.1/§7），令牌与授权记录一律落 MySQL（§6，A3）；key 前缀 `scaffold:` | **虚拟机已搭建**（2026-12-14）；实施时登记版本与连接信息 |
 | 入口 | Nginx | stable 线 | **虚拟机已部署**（2026-12-14）；实施时锁定版本，部署 `nginx.conf` 与前端产物（D5） |
 
@@ -128,14 +128,14 @@ flowchart LR
 | **user-center（用户中心，真实业务 §14）** | `frontend/user-center-web` | `backend/user-center/`（六件套，部署单元 user-center-server） | 5175 / 8083 | `user-center` |
 | 新系统（按需逐个补齐） | `frontend/<sys>-web` | `backend/<sys>/`（多模块资源服务） | 按 §4.5 分配 | `<sys>` |
 
-- 后端均含：`oauth2-resource-server`（issuer-uri + aud 校验）+ Nacos discovery + MyBatis-Plus（业务表归属各自库；用户中心建 `user_account`，其余系统业务表随其业务自建）。
+- 后端均含：`oauth2-resource-server`（issuer-uri + aud 校验）+ Nacos discovery + MyBatis-Plus（业务表归属各自库；用户中心建 `sys_user`，其余系统业务表随其业务自建）。
 - 各系统数据/启动/代码完全独立，**零共享代码**（系统自治口径，风险 R-4 由结构根除）；跨系统一致性只靠 §4.5 契约；**认证取数除外**（auth-center → user-center 内部接口，§14.4）。
 
 ## 8. 兼容性与迁移
 
 | 对象 | 影响 | 处理 |
 |---|---|---|
-| 存量数据 | 无（空仓空库） | `sql/schema.sql` + `seed.sql` 一次初始化 |
+| 存量数据 | 无（空仓空库） | `sql/schema-auth-center.sql` + `seed-auth-center.sql` 一次初始化 |
 | 旧版本调用方 | 无 | — |
 | 发布顺序 | — | 虚拟机内：中间件 + **Nginx**（常驻，**须先于后端**，issuer discovery 依赖）→ `auth-center → 各业务系统（server 部署单元）` → 前端产物发布至 Nginx；开发机仅构建与上传（**无 gateway 环节**） |
 | 回滚 | — | git revert 单提交粒度；SQL 幂等可重放 |

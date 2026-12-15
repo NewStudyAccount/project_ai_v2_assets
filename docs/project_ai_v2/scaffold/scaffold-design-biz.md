@@ -1,4 +1,4 @@
-> 本文是 `scaffold-design.md`（设计定稿）**分册 6/8：业务设计·用户中心**（2026-12-14 新增设计域，编 **§14**；其余分册章节号不变）。
+> 本文是 `scaffold-design.md`（设计定稿）**分册 6/10：业务设计·用户中心**（2026-12-14 新增设计域，编 **§14**；其余分册章节号不变）。
 > 章节号与全集一致（不重编），跨分册引用（§x.y / 红线 N / D N）按总纲「文档索引」跳转；全局红线见总纲 §3.3。
 
 ---
@@ -36,28 +36,28 @@
 | 端口 / Nacos 服务名 | 后端 `8083` / `user-center`；前端 `5175` |
 | aud / 错误码段 | aud `user`；业务码段 **`60xxxx`**（登记根 README §4.5）；权限不足 403 码 **`31xxx`**（授权段细分，14.5） |
 | Nginx 路由 | `/api/user/**` → `user-center :8083`；`/user/**` → user-center-web 构建产物（§4.2） |
-| 数据库 | MySQL `scaffold_user`（UTF8MB4，独立于 `scaffold_auth`） |
+| 数据库 | MySQL `ai_user_center`（UTF8MB4，独立于 `ai_auth_center`） |
 
-### 14.3 数据模型与 RBAC 模型（库 `scaffold_user`）
+### 14.3 数据模型与 RBAC 模型（库 `ai_user_center`）
 
 **模型形态（D18：RBAC3 形态）**——"完整 RBAC"的三层含义：
 
 | 层 | 内容 | 本期实现 |
 |---|---|---|
 | **RBAC0 核心** | User / Role / Permission 三要素 + User-Role + Role-Permission 两条授权链 | ✅ 完整实现 |
-| **RBAC1 继承** | 角色树（`role.parent_id`），权限取继承链**并集** | ✅ 实现（递归展开） |
-| **RBAC2 约束** | 职责分离（互斥角色）、基数约束（如"审批人 ≤N"） | **模型留位**（`role` 表字段），运行时校验随 OA 升级实施 |
+| **RBAC1 继承** | 角色树（`sys_role.parent_id`），权限取继承链**并集** | ✅ 实现（递归展开） |
+| **RBAC2 约束** | 职责分离（互斥角色）、基数约束（如"审批人 ≤N"） | **模型留位**（`sys_role` 表字段），运行时校验随 OA 升级实施 |
 
 **表清单（6 表）**：
 
 | 表 | 用途 | 关键列/索引 |
 |---|---|---|
-| `user_account` | 账号 + 凭证 + 状态 + 资料 | `id` PK、`username` 唯一索引、`password`（BCrypt，⚠️全库唯一密码落点）、`enabled`、`display_name`、`created_at`、`updated_at`（**原 `roles` 字段废除**，授权走关系表） |
-| `role` | 角色 | `id` PK、`code` 唯一、`name`、`description`、`parent_id`（继承，RBAC1）、`enabled`、预留 `mutex_group`（互斥角色组）/ `max_users`（基数约束，RBAC2） |
-| `permission` | 权限点（四型） | `id` PK、`code` 唯一、`type`（`DIR`/`MENU`/`BUTTON`/`API`）、`name`、`parent_id`（树）、`sort`、`enabled` |
-| `user_role` | 用户 ↔ 角色 | `user_id` + `role_id` 联合唯一索引 |
-| `role_permission` | 角色 ↔ 权限点 | `role_id` + `permission_id` 联合唯一索引 |
-| `permission_ext`（预留） | 权限点扩展（路由/组件/图标等 OA 菜单属性） | 本期并入 `permission`，字段膨胀时拆出 |
+| `sys_user` | 账号 + 凭证 + 状态 + 资料 | `id` PK、`username` 唯一索引、`password`（BCrypt，⚠️全库唯一密码落点）、`enabled`、`display_name`、`created_at`、`updated_at`（**原 `roles` 字段废除**，授权走关系表） |
+| `sys_role` | 角色 | `id` PK、`code` 唯一、`name`、`description`、`parent_id`（继承，RBAC1）、`enabled`、预留 `mutex_group`（互斥角色组）/ `max_users`（基数约束，RBAC2） |
+| `sys_permission` | 权限点（四型） | `id` PK、`code` 唯一、`type`（`DIR`/`MENU`/`BUTTON`/`API`）、`name`、`parent_id`（树）、`sort`、`enabled` |
+| `sys_user_role` | 用户 ↔ 角色 | `user_id` + `role_id` 联合唯一索引 |
+| `sys_role_permission` | 角色 ↔ 权限点 | `role_id` + `permission_id` 联合唯一索引 |
+| `sys_permission_ext`（预留） | 权限点扩展（路由/组件/图标等 OA 菜单属性） | 本期并入 `sys_permission`，字段膨胀时拆出 |
 
 **权限点四型与生效面**：
 
@@ -71,7 +71,7 @@
 - `code` 全局唯一（建议 `资源:操作` 命名：`user:list` / `role:assign-perm` / `perm:edit`）；一个 code 可同时挂 BUTTON 与 API 两个点（前端可见性与后端校验共享标识）。
 - 授权语义：**用户 → 角色（含继承链）→ 权限点**，取值 = 继承展开后的**并集**。
 - 数据访问 MyBatis-Plus（D13）；过滤条件**下推 SQL**（§4.7）；`password` **永不**出现在任何出参 DTO（红线 1，grep 验查）。
-- 种子数据：`sql/seed-user.sql`（幂等）——管理员角色（全权限）+ 1 个管理员账号 + 权限点基线（用户/角色/权限管理）。
+- 种子数据：`sql/seed-user-center.sql`（幂等）——管理员角色（全权限）+ 1 个管理员账号 + 权限点基线（用户/角色/权限管理）。
 
 ### 14.4 认证集成：`POST /internal/users/verify` + 权限生效面
 
@@ -144,7 +144,7 @@ sequenceDiagram
 
 ### 14.6 与红线 / 测试的联动
 
-- **红线 1 不变**：密码只存用户中心 `user_account`；除用户中心外**不得**存储密码、**不得**引入 BCrypt；令牌签发只在认证中心。
+- **红线 1 不变**：密码只存用户中心 `sys_user`；除用户中心外**不得**存储密码、**不得**引入 BCrypt；令牌签发只在认证中心。
 - **grep 验查更新（§11-6）**：除 `backend/user-center/` 外无 `password` 列/BCrypt 依赖；user-center 无 token 签发类；`verify`/`me/*` 响应 DTO 无 `password` 字段、**verify 出参无 `roles`/`perms` 字段**；**JWT claims 无 `roles`/`perms`**；`@RequiresPerm` 权限源为**本系统内部**（grep 验查角色/权限不出各自系统）。
 - **测试要点（§11-9/10/11）**：①认证集成——密码错/停用/不存在统一提示（防枚举）；用户中心不可用的失败语义；verify 响应无密码/哈希**、无角色/权限字段**（抓包比对）；②`/internal/**` 外部 404、无 `X-Internal-Secret` 401；③**RBAC**——无 `user:list` 的账号调 `GET /api/user/users` → 403（`31xxx`）；角色改权限后**下一次鉴权即生效**（`@RequiresPerm` 内部解析，不读 JWT）；菜单树按权限过滤（无权菜单不返回）；角色继承（子角色权限并集）用例；互斥角色字段仅模型校验（唯一索引）不做强约束。
 - **实施插槽（§9）**：P5（user-center 六表 RBAC + 管理 API + `@RequiresPerm` 切面）、P6（三个管理页 + 动态菜单/按钮权限）、§11-11。
